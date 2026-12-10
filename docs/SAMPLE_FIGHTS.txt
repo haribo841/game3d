@@ -1,0 +1,131 @@
+
+==== swordsman vs axeman (seed 1001) ====
+Belan, Red swordsman. Strong.
+      Gear: bronze sword, kite shield, iron helm, leather boots, padded gambeson.
+      Skills: sword veteran (5), shield veteran (5), dodge trained (2).
+Feneth, Blue axeman. Strong, tough.
+      Gear: steel great axe, leather boots, padded gambeson.
+      Skills: axe expert (6), dodge seasoned (3).
+[  1.0s] Feneth hacks Belan in the lower body with a steel great axe through the padded gambeson, cutting through the skin, fat and muscle and cutting into the liver!
+[  1.0s] Belan stabs Feneth in the right lower leg with a bronze sword, tearing through the skin, fat and muscle and cracking the shin bone!
+[  1.0s] Feneth falls to the ground.
+[  2.5s] Belan slashes Feneth in the right upper leg with a bronze sword, cutting through the skin and fat and cutting the muscle.
+[  3.5s] Belan blocks Feneth's chop with the kite shield.
+[  4.0s] Belan stabs Feneth in the head with a bronze sword, tearing through the skin, fat and muscle and cracking the skull!
+[  5.5s] Belan slashes Feneth in the upper body with a bronze sword through the padded gambeson, cutting through the skin, fat and muscle!
+[  6.5s] Belan blocks Feneth's chop with the kite shield.
+[  7.0s] Belan stabs Feneth in the left hand with a bronze sword, tearing through the skin, fat, muscle and hand bones!
+[  7.0s] Feneth drops the steel great axe.
+[  8.5s] Belan slashes Feneth in the left upper arm with a bronze sword through the padded gambeson, cutting through the skin, fat and muscle and nicking the upper arm bone!
+[  8.5s] Feneth passes out from the pain.
+Red wins after 10 seconds.
+Belan (Red swordsman): Standing. Deep wound in the lower body, wounded liver, bleeding heavily.
+Feneth (Blue axeman): Unconscious. Broken skull, deep wound in the upper body, deep wound in the left upper arm, broken left hand bones, broken right shin bone, bleeding, 1 lightly hurt part.
+
+==== knight vs berserker (seed 1002) ====
+Wenda, Red knight. Strong, tough.
+      Gear: steel war hammer, kite shield, steel breastplate, steel great helm, steel vambraces, steel gauntlets, steel greaves, steel mail shirt, leather boots, padded gambeson.
+      Skills: hammer expert (6), shield skilled (4), dodge skilled (4).
+Edo, Blue berserker. Very strong, very tough.
+      Gear: steel great axe, leather boots.
+      Skills: axe expert (6), dodge seasoned (3).
+[  0.5s] Wenda stabs Edo in the right upper arm with the spike of a steel war hammer, tearing through the skin, fat and muscle and cracking the upper arm bone!
+[  0.5s] Edo drops the steel great axe.
+[  1.5s] Wenda dodges Edo's punch.
+[  2.0s] Wenda bashes Edo in the lower body with a steel war hammer, bruising the muscle and the guts.
+[  2.5s] Edo punches at Wenda but misses.
+[  3.5s] Wenda parries Edo's kick.
+[  3.5s] Wenda stabs Edo in the right hand with the spike of a steel war hammer, tearing through the skin, fat, muscle and hand bones!
+[  4.5s] Wenda blocks Edo's punch with the kite shield.
+[  5.0s] Wenda stabs Edo in the right hand with the spike of a steel war hammer, tearing through the skin, fat, muscle and hand bones!
+[  5.5s] Edo kicks Wenda in the right upper arm with a foot through the steel mail shirt, bruising the muscle.
+[  6.0s] Wenda bashes Edo in the left hand with a steel war hammer, bruising the muscle and shattering the hand bones!
+[  6.5s] Wenda blocks Edo's kick with the kite shield.
+[  7.5s] Wenda bashes Edo in the upper body with a steel war hammer, bruising the muscle, cracking the ribs and bruising the lung!
+[  7.5s] Edo passes out from the pain.
+[  8.5s] Wenda stabs the fallen Edo in the right upper leg with the spike of a steel war hammer, tearing through the skin, fat and muscle and cracking the thigh bone! Blood sprays from an opened artery!
+[  8.5s] Edo falls to the ground.
+Red wins after 9 seconds.
+Wenda (Red knight): Standing. 1 lightly hurt part.
+Edo (Blue berserker): Unconscious. Broken ribs, broken right upper arm bone, broken left hand bones, broken right hand bones, broken right thigh bone, bleeding heavily, 1 lightly hurt part.
+
+==== spearman vs levy (seed 1003) ====
+Morulf, Red spearman. Average build.
+      Gear: iron spear, kite shield, leather boots, padded gambeson.
+      Skills: spear trained (2), shield veteran (5), dodge seasoned (3).
+Zormund, Blue levy. Average build.
+      Gear: bronze hatchet, round shield, padded gambeson.
+      Skills: axe green (1), shield green (1), dodge green (1).
+[  0.0s] Morulf stabs Zormund in the upper body with an iron spear through the padded gambeson, tearing through the skin, fat, muscle and ribs and piercing the lung!
+[  1.0s] Zormund hacks at Morulf but misses.
+[  1.5s] Zormund blocks Morulf's thrust with the round shield.
+[  2.5s] Morulf dodges Zormund's chop.
+[  3.0s] Morulf stabs Zormund in the right hand with an iron spear, tearing through the skin, fat, muscle and hand bones!
+[  3.0s] Zormund drops the bronze hatchet.
+[  4.0s] Zormund kicks Morulf in the upper body with a foot through the padded gambeson, bruising the skin.
+[  4.5s] Morulf stabs Zormund in the lower body with an iron spear through the padded gambeson, tearing through the skin, fat and muscle and piercing the guts!
+[  4.5s] Zormund passes out from the pain.
+Red wins after 6 seconds.
+Morulf (Red spearman): Standing. 1 lightly hurt part.
+Zormund (Blue levy): Unconscious. Broken ribs, deep wound in the lower body, broken right hand bones, wounded lung, wounded guts, bleeding heavily.
+
+==== maceman vs knight (seed 1004) ====
+Belgar, Red maceman. Strong.
+      Gear: iron mace, kite shield, iron helm, leather boots.
+      Skills: mace seasoned (3), shield seasoned (3), dodge trained (2).
+Grimara, Blue knight. Tough.
+      Gear: steel mace, kite shield, steel breastplate, steel helm, steel gauntlets, steel greaves, iron mail shirt, steel mail coif, leather boots, padded gambeson.
+      Skills: mace elite (7), shield expert (6), dodge skilled (4).
+[  1.0s] Belgar bashes Grimara in the right upper leg with an iron mace, bruising the muscle and cracking the thigh bone!
+[  1.0s] Grimara falls to the ground.
+[  1.5s] Belgar blocks Grimara's blow with the kite shield.
+[  2.5s] Belgar bashes Grimara in the head with an iron mace, finding a gap in the steel helm and bruising the muscle, cracking the skull and bruising the brain!
+[  3.5s] Grimara bashes Belgar in the neck with a steel mace, bruising the muscle and cracking the spine!
+[  3.5s] Belgar collapses, legs no longer responding.
+[  4.0s] Belgar bashes Grimara in the upper body with an iron mace through the steel breastplate, bruising the muscle.
+[  5.5s] Grimara bashes Belgar in the right upper leg with a steel mace, bruising the muscle.
+[  6.0s] Grimara parries Belgar's blow.
+[  7.5s] Grimara bashes Belgar in the upper body with a steel mace, bruising the muscle, shattering the ribs and bruising the lung!
+[  8.0s] Grimara dodges Belgar's blow.
+[  9.5s] Grimara bashes at Belgar but misses.
+[ 10.0s] Belgar bashes Grimara in the upper body with an iron mace through the steel breastplate, bruising the muscle.
+[ 11.5s] Grimara bashes Belgar in the neck with a steel mace, bruising the muscle and shattering the spine!
+[ 11.5s] Belgar's neck snaps. Belgar is dead.
+Blue wins after 12 seconds.
+Belgar (Red maceman): Dead (broken neck). Broken spine, broken ribs, legs paralysed, 1 lightly hurt part.
+Grimara (Blue knight): On the ground. Broken skull, broken right thigh bone, 1 lightly hurt part.
+
+==== cutthroat vs swordsman (seed 1005) ====
+Kelara, Red cutthroat. Very quick.
+      Gear: steel dagger, leather jerkin, leather boots.
+      Skills: dagger elite (7), dodge expert (6).
+Dradis, Blue swordsman. Strong, tough.
+      Gear: steel sword, round shield, steel helm, leather boots, padded gambeson.
+      Skills: sword seasoned (3), shield expert (6), dodge trained (2).
+[  1.0s] Kelara parries Dradis's slash.
+[  1.5s] Dradis blocks Kelara's thrust with the round shield.
+[  2.5s] Kelara parries Dradis's slash.
+[  2.5s] Kelara stabs Dradis in the left lower leg with a steel dagger, tearing through the skin, fat and muscle and cracking the shin bone!
+[  2.5s] Dradis falls to the ground.
+[  3.0s] Kelara slashes Dradis in the upper body with a steel dagger through the padded gambeson, cutting through the skin and fat and cutting the muscle.
+[  4.0s] Dradis stabs Kelara in the upper body with a steel sword through the leather jerkin, tearing through the skin, fat and muscle and nicking the ribs!
+[  4.0s] Dradis parries Kelara's slash.
+[  5.0s] Kelara slashes Dradis in the right upper arm with a steel dagger through the padded gambeson, cutting through the skin and fat and cutting the muscle.
+[  6.0s] Kelara stabs Dradis in the head with a steel dagger, but the blow is stopped by the steel helm.
+[  6.0s] Dradis slashes Kelara in the left foot with a steel sword through the leather boots, cutting through the skin, fat and muscle and nicking the foot bones!
+[  6.0s] Kelara falls to the ground.
+[  7.0s] Kelara stabs Dradis in the lower body with a steel dagger through the padded gambeson, tearing through the skin, fat and muscle and piercing the liver!
+[  8.0s] Dradis slashes Kelara in the lower body with a steel sword through the leather jerkin, cutting through the skin and fat and cutting the muscle.
+[  8.5s] Dradis blocks Kelara's slash with the round shield.
+[ 10.0s] Kelara slashes Dradis in the right upper leg with a steel dagger, cutting through the skin and fat and cutting the muscle.
+[ 10.0s] Dradis stabs Kelara in the upper body with a steel sword through the leather jerkin, tearing through the skin, fat and muscle and nicking the ribs!
+[ 11.5s] Kelara slashes Dradis in the upper body with a steel dagger through the padded gambeson, cutting through the skin and fat and cutting the muscle.
+[ 12.0s] Dradis stabs Kelara in the right lower leg with a steel sword through the leather boots, tearing through the skin, fat and muscle and nicking the shin bone!
+[ 13.0s] Dradis parries Kelara's thrust.
+[ 14.0s] Dradis slashes Kelara in the upper body with a steel sword through the leather jerkin, cutting through the skin and fat and cutting the muscle.
+[ 14.5s] Kelara stabs Dradis in the upper body with a steel dagger through the padded gambeson, tearing through the skin, fat and muscle and nicking the ribs!
+[ 16.0s] Dradis stabs Kelara in the right lower leg with a steel sword, tearing through the skin, fat and muscle and nicking the shin bone!
+[ 16.0s] Kelara passes out from the pain.
+Blue wins after 18 seconds.
+Kelara (Red cutthroat): Unconscious. Deep wound in the upper body, deep wound in the right lower leg, deep wound in the left foot, bleeding, 1 lightly hurt part.
+Dradis (Blue swordsman): On the ground. Deep wound in the upper body, deep wound in the lower body, broken left shin bone, wounded liver, bleeding heavily, 3 lightly hurt parts.
