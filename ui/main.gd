@@ -1,5 +1,5 @@
 extends Control
-## Step 1 test screen: run fights and read the log. No graphics yet.
+## The Step 1 text simulator: run fights and read the log.
 
 const MIXED := "mixed army"
 const BG := Color("#14100c")
@@ -248,6 +248,8 @@ func _build_ui() -> void:
 	_seed.custom_minimum_size.x = 120
 	row1.add_child(_seed)
 	row1.add_child(_button("New seed", _on_new_seed))
+	row1.add_child(_label("   "))
+	row1.add_child(_button("Back to menu", func() -> void: get_tree().change_scene_to_file("res://scenes/menu.tscn")))
 
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 8)

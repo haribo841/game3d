@@ -1,89 +1,147 @@
-# Game3D: Step 1, the combat simulator
+# Game3D: Step 2, the slicing arena
 
-This is the first piece of the game: the rules that decide every fight, with a
-fight log instead of graphics. Later steps put 3D soldiers on top of these
-exact rules.
+A Quake-style arena where two soldiers fight. Every blow is decided by the
+combat dice from Step 1, and the 3D scene acts it out: when the dice say a
+limb comes off, the blade cuts the low-poly body along a free plane, at the
+angle and spot the dice rolled. There is also a "blade mode" where you cut
+anything yourself with the mouse.
 
 ## How to run it (Windows)
 
 1. Download **Godot 4.7** from https://godotengine.org/download/windows/
    (the normal version, not the ".NET" one). It's a zip with a single program inside.
 2. Unzip it anywhere and double-click the Godot program.
-3. In the Project Manager, click **Import**, open the repository folder,
-   pick `project.godot`, and confirm.
-4. When the editor opens, press **F5** (or the ▶ Play button, top right).
+3. In the Project Manager, click **Import**, go into this `game3d` folder,
+   pick `project.godot`, and confirm. (If you already imported the Step 1
+   folder, import this new folder too; it's a separate copy.)
+4. The first time, Godot spends a few seconds importing the textures.
+5. When the editor opens, press **F5** (or the ▶ Play button, top right).
 
-A window opens with buttons along the top:
+The game opens on the menu, with two soldiers sparring in the background.
+
+## The menu
 
 | Button | What it does |
 |---|---|
-| **Duel** | One Red soldier against one Blue soldier, blow by blow. |
-| **Skirmish 5 v 5** | Five against five, every blow simulated in full. |
-| **Watched battle 100 v 100** | A battle line of 20 per side with reserves behind. A "camera" follows 3 soldiers per side with the full simulation; everyone else is resolved off-screen with the quick tables. |
-| **Big battle 1000 v 1000** | Everything off-screen. Shows how cheap the quick tables are (about 2 seconds for 2000 soldiers). |
-| **Tuning report** | Hundreds of duels per matchup: who wins, how long fights last, how often limbs come off. |
-| **Calibrate quick tables** | Re-measures the off-screen tables after you change the rules (see below). |
-| **Copy log** | Copies the log so you can paste it somewhere. |
+| **Watch a duel** | Red against Blue in the arena. The fight is rolled with the Step 1 dice, then acted out in 3D. |
+| **Blade mode** | Three standing targets, crates, a barrel and a straw dummy. Drag the mouse to cut through anything. |
+| **Combat simulator (text)** | The Step 1 fight-log screen, unchanged (duels, skirmishes, big battles, tuning). |
+| **Quit** | Closes the game. |
 
-Pick a unit type for Red and Blue, or leave them on "mixed army". The **seed**
-number decides all the dice: the same seed always gives the same fight, so you
-can share or replay an interesting one.
+## Watching a duel
 
-## Changing the rules
+The fight log at the bottom tells you what the dice decided; the arena shows
+it. When a limb comes off, the game slows down for a moment so you can see the
+cut.
 
-Every number lives in the `data/` folder, with comments explaining it:
-
-| File | What's in it |
+| Control | What it does |
 |---|---|
-| `data/body_data.gd` | Body parts, tissue layers (skin, fat, muscle, bone), organs, arteries |
-| `data/weapon_data.gd` | Weapons, their attacks (cut, thrust, blunt) and how hard they hit |
-| `data/armor_data.gd` | Armour pieces, what they cover, gaps, shields |
-| `data/material_data.gd` | Steel, iron, bronze, copper, wood |
-| `data/unit_types.gd` | Soldier templates (levy, spearman, knight...) and army mixes |
-| `data/quick_tables.gd` | The off-screen dice tables |
+| **Red / Blue** lists | Pick the unit type for each side, or leave "random". |
+| **Seed** | The number behind all the dice. The same seed and units always give the same fight. |
+| **New fight** (or **N**) | A new seed, a new fight. |
+| **Replay** (or **R**) | Plays the same fight again from the start. |
+| **Pause** (or **Space**) | Stops and restarts the action. |
+| **x½ x1 x2 x4** | Playback speed. |
+| **Pixels** | Changes how chunky the pixels are (the retro look). |
+| Right mouse drag | Turns the camera around the fighters. |
+| Mouse wheel | Zooms in and out. |
+| **Menu** (or **Esc**) | Back to the menu. |
 
-Try a change, press Play, then press **Tuning report** to see the effect.
-If you change how fights work (weapons, armour, the body), press
-**Calibrate quick tables** afterwards and paste its output into
-`data/quick_tables.gd`, so off-screen fights keep matching on-screen ones.
+When the fight ends, a banner shows who won and each soldier's wounds.
+The two cards at the top show blood, pain and lost limbs as the fight goes.
 
-The big tuning knobs (overall force of blows, bleeding from arteries, and so
-on) are at the top of `combat/combat_resolver.gd`.
+## Blade mode
 
-`docs/COMBAT_RULES.md` explains the whole system in plain words.
+| Control | What it does |
+|---|---|
+| Left mouse drag | Draws a line; everything under the line is cut along it, at whatever angle you drew. |
+| Right mouse drag | Turns the camera. |
+| Mouse wheel | Zooms in and out. |
+| **Space** | Slow motion on and off. |
+| **R** | New targets. |
+| **P** | Pixel size. |
+| **Esc** | Back to the menu. |
+
+Pieces can be cut again after they fall, as many times as you like.
+
+## How the dice drive the 3D
+
+The duel is rolled first, tick by tick (1 tick = half a second), exactly like
+the text simulator. Then the scene plays the events back:
+
+- An attack starts its swing a moment before the tick when it lands.
+- Armour that stops the blow throws sparks; a blow that cuts flesh sprays blood.
+- The hit body part decides the flinch (head, body, arm, leg).
+- A severed limb is cut along a plane through that limb, tilted by the rolled
+  angle, at the rolled spot along the limb. The piece falls with physics and the
+  stump keeps bleeding.
+- Falling, passing out, dying and dropping a weapon or shield are all acted out.
+
+`docs/COMBAT_RULES.md` has the details (section 8 is about the 3D).
+
+## Changing things
+
+| Want to change | Where |
+|---|---|
+| Combat rules and numbers | the `data/` folder (see `docs/COMBAT_RULES.md`) |
+| Soldier looks: skin, hair, team colours, which armour shows | `fighter/fighter_look.gd` |
+| Body proportions and joints | the `JOINTS` and `PARTS` lists at the top of `fighter/fighter_model.gd` |
+| Swing, block and fall poses | `fighter/poses.gd` (angles in degrees, one line per pose) |
+| Weapon and shield shapes | `fighter/weapon_models.gd` |
+| The arena | `arena/arena.gd` |
+| Blood and sparks | `fx/effects.gd` |
+
+The pixel textures are made by `tools/make_textures.py`, which cuts the face,
+tunic, trousers, boots and hatchet straight out of `art/concept_levy.jpg` and
+draws the rest in the same style. You don't need to run it: the finished
+textures are already in `art/textures/`. If you ever want to, it needs Python 3
+with numpy and Pillow (`python tools/make_textures.py`).
 
 ## What's where
 
 ```
-data/      all the numbers (start here)
-combat/    the rules engine
-  soldier.gd           one fighter and every wound they have
-  combat_resolver.gd   what happens when someone attacks (detailed and quick)
-  battle.gd            runs a fight tick by tick (1 tick = half a second)
-  narrator.gd          turns events into fight-log sentences
-  combat_event.gd      one thing that happened; the 3D scene will read these
-  unit_factory.gd      rolls unique soldiers from the templates
-  battle_report.gd     rosters, aftermath and battle summaries
-  tuning.gd            the tuning report and the calibration tool
-ui/        the test screen
+scenes/    the menu, the duel and blade mode (start here for the 3D)
+slicing/   the free-angle mesh slicer
+  convex_piece.gd    one solid piece; cutting it in two along any plane
+  shape_kit.gd       builds boxes, limbs and prisms with textures
+  slice_world.gd     cuts everything under a plane, sorts out what falls off
+  slice_piece.gd     a piece in the scene
+  slice_link.gd      what holds two pieces together
+  chunk.gd           a loose piece that falls and tumbles (physics)
+fighter/   the soldiers
+  fighter_model.gd   body, joints, animation, severing
+  fighter_look.gd    random looks from the soldier's gear
+  poses.gd           every pose
+  weapon_models.gd   weapons and shields
+  fighter.gdshader   colours each soldier from one shared texture
+arena/     the arena, torches, camera and the retro pixel filter
+fx/        blood, stump bleeding, sparks, blood pools
+art/       the concept art and all textures
+tools/     the texture generator (optional)
+data/      all the combat numbers (from Step 1)
+combat/    the rules engine (from Step 1)
+ui/        the Step 1 text simulator screen
 tests/     automatic checks (optional, see below)
 docs/      the rules guide
 ```
 
-## How Step 2 connects
+## What's next (Step 3)
 
-Every blow becomes a `CombatEvent` with the attacker, defender, body part,
-what the armour did, which tissues were cut, and, when a limb comes off, a
-`cut` angle and position along the limb. The 3D slicing scene will read those
-events and act them out, so the dice stay in charge and the graphics follow.
+Armies: hundreds or thousands of varied soldiers. The ones near the camera get
+the full slicing treatment; the rest are cheap low-detail figures whose fights
+are settled by the quick tables.
 
 ## Automatic checks (optional)
 
 From a terminal in this folder, with Godot on your PATH:
 
 ```
+godot --headless --path . --import
 godot --headless --path . --script res://tests/run_tests.gd
+godot --headless --path . --script res://tests/slicer_tests.gd
+godot --headless --path . --script res://tests/scene_smoke.gd
 ```
 
-It checks that the same seed gives the same fight, runs 500 random duels and
-two big battles, and prints the tuning report.
+They check the combat rules, the slicer (that every cut keeps the volume and
+leaves closed, solid pieces), and that duels and blade mode run, including
+that every limb the dice cut off really gets cut in 3D.

@@ -1,4 +1,4 @@
-# Combat rules (Step 1)
+# Combat rules
 
 The game has two layers:
 
@@ -88,8 +88,8 @@ If an edge cuts through **every** layer of an arm, leg, hand, foot or the neck,
 the part comes off, with everything below it (lose the upper arm and the hand
 goes too). Cutting someone in two at the waist needs an enormous blow.
 
-Each cut records a **slice angle** and **position along the limb**. Step 2's
-slicer will cut the 3D body at exactly that angle and place.
+Each cut records a **slice angle** and **position along the limb**. The 3D
+slicer cuts the body at exactly that angle and place (see section 8).
 
 ---
 
@@ -196,3 +196,38 @@ and armour pieces all vary, so no two are the same.
 
 After changing how fights work, press **Calibrate quick tables** and paste the
 result into `data/quick_tables.gd`.
+
+---
+
+## 8. How the 3D scenes act out the dice (Step 2)
+
+The 3D duel never decides anything by itself. It rolls the whole fight first
+with the rules above (the same seed gives the same fight as the text
+simulator), saves the state of both soldiers after every tick, and then plays
+the events back on a clock.
+
+| Event from the dice | What the arena shows |
+|---|---|
+| An attack | The swing starts about a third of a second early, so it lands on the tick the dice chose. The swing type follows the attack (slash, chop, thrust, bash, punch). |
+| Dodge, parry, block | The defender leans away, parries with the weapon, or raises the shield. |
+| Armour stops the blow | Sparks from metal, a small flinch and a quick red flash. |
+| The blow cuts flesh, an artery or an organ | Blood spray and pools on the floor, a stronger flinch and a red flash. |
+| A part comes off | A cutting plane goes through that limb at the rolled **position** (0 = the joint nearest the body, 1 = the far end) and turned by the rolled **angle** (0° = straight across). The cut piece falls and tumbles with physics, the cut faces show flesh and bone, the stump keeps bleeding, and time slows down for a second. |
+| Falls | The soldier sits on the ground. |
+| Passes out, paralysed, dies | The soldier lies down. |
+| Wakes up | The soldier sits up again. |
+| Drops a weapon or shield | It falls from the hand and lands on the floor; an unarmed soldier raises fists. |
+
+The cards at the top of the screen read the saved state for the current tick,
+so blood, pain and lost limbs change exactly when the matching log line
+appears.
+
+### The slicer in short
+
+Every body part, weapon and prop is a few solid, convex pieces (boxes and
+prisms with pixel textures). A cut splits each piece under the plane in two,
+fills the cut face with a "cap" texture (flesh and bone, metal, wood or straw)
+and checks what is still connected. Whatever is no longer held to the body
+becomes a loose physics piece, which can be cut again. Because the pieces are
+always convex, cuts at any angle stay exact and cheap enough to run during
+play.
