@@ -231,3 +231,81 @@ and checks what is still connected. Whatever is no longer held to the body
 becomes a loose physics piece, which can be cut again. Because the pieces are
 always convex, cuts at any angle stay exact and cheap enough to run during
 play.
+
+
+---
+
+## 9. Armies on a field (Step 3)
+
+The battle scene uses the same soldiers, the same dice and the same wound
+rules as everything above. What is new is that soldiers now stand somewhere:
+`combat/field_battle.gd` moves every soldier on the ground in steps of a
+quarter second (two steps per half-second rules tick) and lets them strike when
+an enemy is within reach of their weapon.
+
+### Lining up
+
+- Each army is split into **regiments** of one unit type, about an eighth of
+  the army each (at least 12, at most 120 soldiers).
+- Regiments form a block about twice as wide as it is deep, with a little
+  untidiness so ranks don't look like a grid of clones.
+- Where a unit type likes to stand (`ROLES`): swordsmen in the centre, then
+  macemen and axemen, spearmen, levies, and berserkers, knights and cutthroats
+  out on the flanks. With more than six regiments, the last 40% (the flank
+  troops) make a **second line** 9 m behind the first.
+- The two front lines start 44 m apart.
+
+### Marching and charging
+
+- A regiment marches (1.25 m/s) towards the nearest enemy regiment, turning
+  slowly as a block.
+- When an enemy regiment is within 11 m it **charges**: from then on every
+  soldier in it acts alone.
+- A charging soldier looks for the best nearby enemy: close by, and not already
+  fought by many (each extra attacker counts like 1.6 m of distance). He runs
+  (2.7 m/s) until close, then walks in to his weapon's fighting distance:
+  0.95 m for most weapons, 1.3 m for long ones, 1.95 m for spears (never closer
+  than 0.85 m). If nobody is free, he closes in on the enemy regiment without
+  barging into the press.
+- Soldiers push each other apart so they don't overlap.
+
+### Fighting
+
+- Reaching an enemy starts the clock: longer weapons strike first, as in
+  section 4. After that each soldier strikes again when his weapon recovers
+  (the same `speed` in ticks, plus a little jitter so a whole regiment doesn't
+  swing in step).
+- Every blow goes through the same resolver as the duels. It uses the
+  **detailed** simulation (armour layers, tissue, organs, free-angle cuts) if
+  either soldier is in the camera's detail zone, and the **quick tables**
+  otherwise. Bleeding, passing out and waking up are checked every half second
+  exactly as in Step 1.
+- Ruthless soldiers may stop to finish off an enemy who went down; the others
+  look for a new opponent.
+- The battle ends when one side has nobody left who can fight (or after 30
+  minutes of battle time).
+
+### What you see
+
+- The simulation runs one step ahead of the picture, so its work can be spread
+  over several frames, and the picture blends smoothly between steps.
+- **Detail zone**: up to 16 soldiers within 9 m of the camera's centre (when
+  the camera is closer than 46 m) are drawn as full 3D fighters, like in the
+  duel, and get the detailed dice. When the dice cut a limb off one of them,
+  the blade cuts it at the rolled angle and spot, as in section 8.
+- **Everyone else** is drawn by the crowd renderer: one low-detail mesh per
+  stance, with each soldier's own armour, colours and gear read from a texture,
+  so 2000 different soldiers take about 20 draw calls. Crowd figures walk,
+  swing, sit, fall, lose limbs (the limb drops on the ground) and drop weapons
+  and shields when the dice say so.
+- Because the detailed dice are only rolled near the camera, where you look
+  can change a battle a little. The same seed with the same camera moves
+  always gives the same battle.
+
+### Speed
+
+1000 against 1000 takes about 8 ms per step for most of the battle and up to
+about 40 ms at the peak of the melee. There are four steps per second of
+battle, so even at the peak the simulation needs less than a sixth of one
+processor core at normal speed. The work of each step is spread over the
+frames before it is needed, so the picture stays smooth.

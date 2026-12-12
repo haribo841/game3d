@@ -1,10 +1,15 @@
-# Game3D: Step 2, the slicing arena
+# Game3D: Step 3, armies
 
-A Quake-style arena where two soldiers fight. Every blow is decided by the
-combat dice from Step 1, and the 3D scene acts it out: when the dice say a
-limb comes off, the blade cuts the low-poly body along a free plane, at the
-angle and spot the dice rolled. There is also a "blade mode" where you cut
-anything yourself with the mouse.
+Two whole armies meet on an open field: up to 1500 soldiers a side, every one
+rolled from the unit types with his own gear, build and colours. Every blow in
+the battle is decided by the same combat dice as the duels and the Step 1 text
+simulator. The soldiers near the middle of the screen are drawn as full 3D
+fighters and get the detailed dice, so when a limb comes off near the camera
+the blade really cuts it at the rolled angle. Everyone further away is drawn as
+a cheap low-detail figure and settled with the quick tables. Move the camera
+and the detail follows it.
+
+The Step 2 duel arena and blade mode are still in the menu.
 
 ## How to run it (Windows)
 
@@ -12,8 +17,8 @@ anything yourself with the mouse.
    (the normal version, not the ".NET" one). It's a zip with a single program inside.
 2. Unzip it anywhere and double-click the Godot program.
 3. In the Project Manager, click **Import**, go into this `game3d` folder,
-   pick `project.godot`, and confirm. (If you already imported the Step 1
-   folder, import this new folder too; it's a separate copy.)
+   pick `project.godot`, and confirm. (If you already imported an earlier
+   step, import this new folder too; it's a separate copy.)
 4. The first time, Godot spends a few seconds importing the textures.
 5. When the editor opens, press **F5** (or the ▶ Play button, top right).
 
@@ -23,10 +28,49 @@ The game opens on the menu, with two soldiers sparring in the background.
 
 | Button | What it does |
 |---|---|
+| **Battle (armies)** | Two armies of 500 clash on a field (you can pick other sizes and units). |
 | **Watch a duel** | Red against Blue in the arena. The fight is rolled with the Step 1 dice, then acted out in 3D. |
 | **Blade mode** | Three standing targets, crates, a barrel and a straw dummy. Drag the mouse to cut through anything. |
 | **Combat simulator (text)** | The Step 1 fight-log screen, unchanged (duels, skirmishes, big battles, tuning). |
 | **Quit** | Closes the game. |
+
+## The battle
+
+The battle starts as soon as the scene opens: Red at the front, Blue across
+the field. The regiments march towards each other, charge when they are about
+11 metres apart, and then every soldier picks an opponent and fights. The
+yellow ring on the ground shows the "detail zone": up to 16 soldiers inside it
+are drawn in full, and the fight log at the bottom left tells you what the
+dice decided for them.
+
+| Control | What it does |
+|---|---|
+| **W A S D** or arrow keys | Move the camera over the field. |
+| **Q / E** | Turn the camera. |
+| Right mouse drag | Look around (turn and tilt). |
+| Middle mouse drag | Move the camera. |
+| Mouse wheel | Zoom in and out. Zoom in close for the full-detail fighters (the ring disappears when you are too far away). |
+| Left click on a soldier | Follow him. A card at the top left shows his name, gear and wounds. Click the ground or press **Esc** to stop. |
+| **Auto camera** (or **C**) | The camera flies to where the fighting is thickest or where a limb just came off, and slowly circles it. |
+| **Pause** (or **Space**) | Stops and restarts the battle. |
+| **x½ x1 x2 x4** | Battle speed. |
+| **Pixels** (or **P**) | How chunky the pixels are. |
+| **New battle...** | Pick the size and the units of each army and the seed, then press **Start battle**. |
+| **Replay** (or **R**) | The same battle again from the start. |
+| **N** | A new random battle with the same armies. |
+| **Menu** (or **Esc**) | Back to the menu. |
+
+Along the top: how many soldiers of each side are still fighting, the battle
+clock, and below that how many are down (wounded on the ground) or dead, how
+many limbs were cut off, and how many soldiers are in full detail right now.
+When one side has nobody left fighting, a banner shows the winner, the
+losses, and the three soldiers with the most kills.
+
+Army sizes go from 50 to 1500 a side. 300 a side should run on any PC; 1000
+or more a side is a big battle and wants a recent processor. The "mixed army"
+choices use the shares in `data/unit_types.gd` (levies and spearmen are most
+common, knights and berserkers rare); the other choices fill a whole army with
+one unit type.
 
 ## Watching a duel
 
@@ -77,7 +121,14 @@ the text simulator. Then the scene plays the events back:
   stump keeps bleeding.
 - Falling, passing out, dying and dropping a weapon or shield are all acted out.
 
-`docs/COMBAT_RULES.md` has the details (section 8 is about the 3D).
+In the battle it works the same way, one quarter second at a time: the army
+simulation runs a step ahead of what you see, and every blow it rolls is acted
+out a moment later, by a full fighter inside the detail zone or by a crowd
+figure outside it (crowd figures swing, fall, sit, lose limbs and drop their
+weapons too, just more simply).
+
+`docs/COMBAT_RULES.md` has the details (section 8 is about the duel in 3D,
+section 9 about armies).
 
 ## Changing things
 
@@ -89,6 +140,11 @@ the text simulator. Then the scene plays the events back:
 | Swing, block and fall poses | `fighter/poses.gd` (angles in degrees, one line per pose) |
 | Weapon and shield shapes | `fighter/weapon_models.gd` |
 | The arena | `arena/arena.gd` |
+| Army sizes and unit choices in the battle menu | `SIZES` and `MIXES` at the top of `scenes/battle.gd` |
+| The mixed armies | `ARMY_MIXES` at the bottom of `data/unit_types.gd` |
+| How regiments line up, march and charge; walking speed; fighting distance | the numbers at the top of `combat/field_battle.gd` |
+| Size of the detail zone and how many soldiers get full detail | `DETAIL_RADIUS` and `DETAIL_MAX` at the top of `scenes/battle.gd` |
+| The field, trees, rocks, hills, sky and fog | `army/battlefield.gd` |
 | Blood and sparks | `fx/effects.gd` |
 
 The pixel textures are made by `tools/make_textures.py`, which cuts the face,
@@ -100,7 +156,14 @@ with numpy and Pillow (`python tools/make_textures.py`).
 ## What's where
 
 ```
-scenes/    the menu, the duel and blade mode (start here for the 3D)
+scenes/    the menu, the battle, the duel and blade mode (start here for the 3D)
+army/      drawing whole armies
+  crowd_renderer.gd  draws every soldier outside the detail zone in a few draw calls
+  crowd_mesh.gd      the low-detail soldier meshes, made from the full fighters
+  crowd.gdshader     moves and animates the crowd on the graphics card
+  battlefield.gd     the field, trees, rocks, hills, banners, light and fog
+  ground.gdshader    grass and trampled earth
+  rts_camera.gd      the battle camera
 slicing/   the free-angle mesh slicer
   convex_piece.gd    one solid piece; cutting it in two along any plane
   shape_kit.gd       builds boxes, limbs and prisms with textures
@@ -119,17 +182,17 @@ fx/        blood, stump bleeding, sparks, blood pools
 art/       the concept art and all textures
 tools/     the texture generator (optional)
 data/      all the combat numbers (from Step 1)
-combat/    the rules engine (from Step 1)
+combat/    the rules engine (from Step 1); field_battle.gd moves the armies
 ui/        the Step 1 text simulator screen
 tests/     automatic checks (optional, see below)
 docs/      the rules guide
 ```
 
-## What's next (Step 3)
+## What's next (Step 4)
 
-Armies: hundreds or thousands of varied soldiers. The ones near the camera get
-the full slicing treatment; the rest are cheap low-detail figures whose fights
-are settled by the quick tables.
+The autobattler loop: place your army before the battle, watch it fight, see
+the result, change your army and go again. Then a Windows .exe you can start
+without Godot.
 
 ## Automatic checks (optional)
 
@@ -140,8 +203,12 @@ godot --headless --path . --import
 godot --headless --path . --script res://tests/run_tests.gd
 godot --headless --path . --script res://tests/slicer_tests.gd
 godot --headless --path . --script res://tests/scene_smoke.gd
+godot --headless --path . --script res://tests/field_tests.gd
+godot --headless --path . --script res://tests/battle_smoke.gd
 ```
 
 They check the combat rules, the slicer (that every cut keeps the volume and
-leaves closed, solid pieces), and that duels and blade mode run, including
-that every limb the dice cut off really gets cut in 3D.
+leaves closed, solid pieces), that duels and blade mode run, that the army
+simulation gives the same battle every time for the same seed (and how fast it
+runs with 1000 a side), and that a whole battle plays to the end, including
+that every limb the dice cut off a full-detail soldier really gets cut in 3D.

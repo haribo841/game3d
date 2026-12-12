@@ -13,6 +13,8 @@ What it makes
                                    texture gives many different-looking soldiers
   art/textures/arena_*.png         tiling textures for the arena walls and floor
   art/textures/blood_splat.png     a blood pool for the floor
+  art/textures/field_*.png         the Step 3 battlefield (grass, earth, rock,
+                                   trees, hills, and the grass/earth blend map)
   data/atlas_layout.gd             where each tile sits on the sheet (the game
                                    reads this; it is rewritten every run)
 
@@ -739,6 +741,58 @@ def write_atlas():
         print("  tint %-8s %s" % (g, np.round(TINTS[g], 3)))
 
 
+def field_textures():
+    """Step 3 battlefield: grass, trampled earth, rock, bark, leaves, far hills.
+    Runs last, so the textures above come out exactly as before."""
+    s = 64
+    y, x = yy(s, s)
+    # Grass: muted olive with darker tufts and a few dry blades. Only fine
+    # detail, so the 2 m tiles don't show (the ground shader adds big patches).
+    n = fbm(s, s, 8, 3)
+    col = np.array([0.33, 0.36, 0.17])[None, None, :] * (0.82 + 0.3 * n + speckle(s, s, 0.1))[..., None]
+    tufts = (rng.random((s, s)) > 0.93)
+    col[tufts] *= 0.62
+    dry = (rng.random((s, s)) > 0.975)
+    col[dry] = np.array([0.52, 0.47, 0.24])
+    save(col, "field_grass.png")
+
+    # Trampled earth: brown mud, small stones, a few grass blades left.
+    n = fbm(s, s, 8, 3)
+    col = np.array([0.36, 0.27, 0.18])[None, None, :] * (0.8 + 0.3 * n + speckle(s, s, 0.08))[..., None]
+    stones = (rng.random((s, s)) > 0.965)
+    col[stones] = np.array([0.46, 0.42, 0.37]) * (0.8 + 0.3 * rng.random())
+    blades = (rng.random((s, s)) > 0.985)
+    col[blades] = np.array([0.30, 0.33, 0.15])
+    save(col, "field_dirt.png")
+
+    # Rock: grey-brown, cracked.
+    col = np.array([0.42, 0.39, 0.34])[None, None, :] * (0.7 + 0.45 * fbm(s, s, 3, 4)
+                                                         + speckle(s, s, 0.07))[..., None]
+    col[rng.random((s, s)) > 0.98] *= 0.55
+    save(col, "field_rock.png")
+
+    # Bark: dark vertical grain.
+    w = wood_detail(s, s, "y")[..., 0]
+    col = np.array([0.27, 0.20, 0.14])[None, None, :] * (w * 1.05)[..., None]
+    save(col, "field_bark.png")
+
+    # Leaves: clumps of dark green.
+    n = fbm(s, s, 8, 3)
+    col = np.array([0.16, 0.24, 0.10])[None, None, :] * (0.6 + 0.8 * n + speckle(s, s, 0.15))[..., None]
+    save(col, "field_leaves.png")
+
+    # Far hills: dark, hazy green-brown.
+    col = np.array([0.20, 0.22, 0.15])[None, None, :] * (0.8 + 0.35 * fbm(s, s, 2, 4)
+                                                         + speckle(s, s, 0.05))[..., None]
+    save(col, "field_hills.png")
+
+    # Blend map: where grass gives way to earth (grey levels, smooth, tiles).
+    # 256 pixels = 256 m on the ground, big patches down to 2 m ones.
+    n = fbm(256, 256, 4, 6)
+    n = (n - n.min()) / (n.max() - n.min())
+    Image.fromarray((n * 255).astype(np.uint8), "L").save(TEX / "field_blend.png")
+
+
 if __name__ == "__main__":
     TEX.mkdir(parents=True, exist_ok=True)
     head_tiles()
@@ -747,4 +801,5 @@ if __name__ == "__main__":
     prop_tiles()
     write_atlas()
     arena_textures()
+    field_textures()
     print("done")

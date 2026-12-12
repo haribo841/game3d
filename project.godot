@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Game3D"
-config/description="Step 2: a Quake-style arena where the combat dice are acted out, with free-angle limb slicing."
+config/description="Step 3: two armies on a field, every blow rolled with the combat dice; soldiers near the camera are drawn in full and sliced."
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"

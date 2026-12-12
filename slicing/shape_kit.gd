@@ -11,6 +11,10 @@ extends RefCounted
 ## UV rectangle (0..1) of an atlas tile, pulled in by half a pixel so the
 ## blocky texture filter never picks up the neighbouring tile.
 static func tile_uv(tile_name: String) -> Rect2:
+	# "@7" is a placeholder for "slot 7": the crowd shader picks the real tile
+	# per soldier (see army/crowd_mesh.gd). Its UVs run from 8 to 9 in u.
+	if tile_name.begins_with("@"):
+		return Rect2(float(tile_name.substr(1)) + 1.02, 0.02, 0.96, 0.96)
 	if not AtlasLayout.TILES.has(tile_name):
 		push_error("ShapeKit: no tile called '%s'" % tile_name)
 		return Rect2(0, 0, 0.001, 0.001)

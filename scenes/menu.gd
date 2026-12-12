@@ -58,10 +58,12 @@ func _build_ui() -> void:
 	title.add_theme_constant_override("shadow_offset_y", 4)
 	box.add_child(title)
 	var sub := Label.new()
-	sub.text = "Step 2 of 4: dice-driven fights with free-angle slicing"
+	sub.text = "Step 3 of 4: whole armies, every blow rolled with the dice"
 	sub.add_theme_color_override("font_color", Color("#dccfb4"))
 	box.add_child(sub)
 	box.add_child(_gap(18))
+	_button(box, "Battle (armies)", "Two armies of hundreds clash. Soldiers near the camera are drawn in full and sliced.",
+			"res://scenes/battle.tscn")
 	_button(box, "Watch a duel", "Two soldiers fight. Every blow and every cut comes from the combat dice.",
 			"res://scenes/duel.tscn")
 	_button(box, "Blade mode", "Drag the mouse to cut anything along a line, at any angle.",
