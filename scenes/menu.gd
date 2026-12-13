@@ -10,6 +10,11 @@ var _clock := 0.0
 
 
 func _ready() -> void:
+	# "-- --selftest" on the command line: run the built-in check instead
+	# (only builds that include tests/ have it, see tests/selftest.gd).
+	if OS.get_cmdline_user_args().has("--selftest") and ResourceLoader.exists("res://tests/selftest.tscn"):
+		get_tree().change_scene_to_file.call_deferred("res://tests/selftest.tscn")
+		return
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	Engine.time_scale = 1.0
 	view = RetroView.new()
@@ -46,8 +51,8 @@ func _build_ui() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
 	var box := VBoxContainer.new()
-	box.position = Vector2(56, 70)
-	box.add_theme_constant_override("separation", 12)
+	box.position = Vector2(56, 40)
+	box.add_theme_constant_override("separation", 9)
 	add_child(box)
 	var title := Label.new()
 	title.text = "GAME3D"
@@ -58,11 +63,13 @@ func _build_ui() -> void:
 	title.add_theme_constant_override("shadow_offset_y", 4)
 	box.add_child(title)
 	var sub := Label.new()
-	sub.text = "Step 3 of 4: whole armies, every blow rolled with the dice"
+	sub.text = "An autobattler: buy an army, place it, and watch the dice decide"
 	sub.add_theme_color_override("font_color", Color("#dccfb4"))
 	box.add_child(sub)
-	box.add_child(_gap(18))
-	_button(box, "Battle (armies)", "Two armies of hundreds clash. Soldiers near the camera are drawn in full and sliced.",
+	box.add_child(_gap(10))
+	_button(box, "Campaign", "Eight battles. Buy regiments with your gold, place them, fight, try again.",
+			"res://scenes/campaign.tscn")
+	_button(box, "Quick battle", "Two armies of up to 1500 a side. Pick the sizes and units and watch.",
 			"res://scenes/battle.tscn")
 	_button(box, "Watch a duel", "Two soldiers fight. Every blow and every cut comes from the combat dice.",
 			"res://scenes/duel.tscn")
@@ -105,7 +112,7 @@ func _build_ui() -> void:
 func _button(parent: Control, text: String, hint: String, scene: String) -> void:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(320, 44)
+	b.custom_minimum_size = Vector2(320, 40)
 	b.add_theme_font_size_override("font_size", 18)
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func() -> void: get_tree().change_scene_to_file(scene))

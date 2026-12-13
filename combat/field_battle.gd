@@ -75,7 +75,11 @@ var _k := 0
 var _up := [1, 1]
 
 
-func _init(army_a: Array, army_b: Array, seed_value: int) -> void:
+## plan (optional) places a side's regiments by hand: plan[side] = an Array of
+## {"count": n, "centre": Vector2}, in the order of that side's soldiers in its
+## army (each entry takes the next n of them). Sides without a plan line up
+## on their own.
+func _init(army_a: Array, army_b: Array, seed_value: int, plan := {}) -> void:
 	rng.seed = seed_value
 	resolver = CombatResolver.new(rng)
 	for s in army_a:
@@ -104,7 +108,7 @@ func _init(army_a: Array, army_b: Array, seed_value: int) -> void:
 		index_of[soldiers[i]] = i
 		side_of[i] = soldiers[i].side
 		reach[i] = _reach(soldiers[i])
-	_deploy()
+	_deploy(plan)
 	# Red and Blue take turns, so neither side always strikes first in a step.
 	var sides := [[], []]
 	for i in count:
@@ -117,8 +121,23 @@ func _init(army_a: Array, army_b: Array, seed_value: int) -> void:
 
 # ============================================================ deployment
 
-func _deploy() -> void:
+## Files (side by side) and ranks (front to back) of a block of n soldiers.
+static func block_shape(n: int) -> Vector2i:
+	var files := maxi(4, int(ceil(sqrt(n * 2.2))))
+	return Vector2i(files, int(ceil(float(n) / files)))
+
+
+## Width and depth on the ground (m) of a block of n soldiers.
+static func block_size(n: int) -> Vector2:
+	var sh := block_shape(n)
+	return Vector2((sh.x - 1) * FILE_GAP, (sh.y - 1) * RANK_GAP)
+
+
+func _deploy(plan: Dictionary) -> void:
 	for side in 2:
+		if plan.has(side):
+			_deploy_planned(side, plan[side])
+			continue
 		var by_type := {}
 		var order: Array[String] = []
 		for i in count:
@@ -172,8 +191,9 @@ func _deploy() -> void:
 			for key in keys:
 				var reg: Dictionary = by_slot[key]
 				var n: int = reg["members"].size()
-				var files := maxi(4, int(ceil(sqrt(n * 2.2))))
-				var ranks := int(ceil(float(n) / files))
+				var shape := block_shape(n)
+				var files := shape.x
+				var ranks := shape.y
 				reg["files"] = files
 				reg["ranks"] = ranks
 				widths.append((files - 1) * FILE_GAP)
@@ -188,28 +208,65 @@ func _deploy() -> void:
 				var centre := x + w * 0.5
 				x += w + LINE_GAP
 				var back := depth0 + SECOND_LINE if line_no == 1 else 0.0
-				reg["anchor"] = Vector2(0, front_z) + right * centre - forward * back
-				reg["forward"] = forward
-				reg["charging"] = false
 				reg["line"] = line_no
-				reg["target"] = -1
-				reg["active"] = reg["members"].size()
-				reg["centre"] = reg["anchor"]
-				var id := regiments.size()
-				regiments.append(reg)
-				var files: int = reg["files"]
-				var members: PackedInt32Array = reg["members"]
-				for m in members.size():
-					var i := members[m]
-					var off := Vector2((m % files - (files - 1) * 0.5) * FILE_GAP, (m / files) * RANK_GAP)
-					# A little untidiness, so the ranks don't look like a grid of clones.
-					off += Vector2(rng.randf_range(-0.12, 0.12), rng.randf_range(-0.15, 0.15))
-					slot[i] = off
-					regiment[i] = id
-					pos[i] = _slot_world(reg, off)
-					yaw[i] = _yaw_of(forward)
+				_add_regiment(reg, Vector2(0, front_z) + right * centre - forward * back, forward)
 			if line_no == 0:
 				depth0 = line_depth
+
+
+## Places one side's regiments where the player put them.
+func _deploy_planned(side: int, entries: Array) -> void:
+	var mine: Array = []
+	for i in count:
+		if side_of[i] == side:
+			mine.append(i)
+	var forward := Vector2(0, -1) if side == 0 else Vector2(0, 1)
+	var k := 0
+	var blocks: Array = []
+	for e in entries:
+		var n := mini(int(e["count"]), mine.size() - k)
+		if n > 0:
+			blocks.append([n, e["centre"]])
+			k += n
+	if k < mine.size():
+		# Soldiers the plan forgot: one more block behind the others.
+		blocks.append([mine.size() - k, Vector2(0, (START_DISTANCE * 0.5 + 14.0) * (1.0 if side == 0 else -1.0))])
+	k = 0
+	for b in blocks:
+		var n: int = b[0]
+		var members := PackedInt32Array()
+		for m in n:
+			members.append(mine[k + m])
+		k += n
+		var shape := block_shape(n)
+		var reg := {"side": side, "type": soldiers[members[0]].unit_type, "members": members,
+				"files": shape.x, "ranks": shape.y, "line": 0}
+		# The plan gives the middle of the block; the anchor is its front middle.
+		var depth := (shape.y - 1) * RANK_GAP
+		_add_regiment(reg, (b[1] as Vector2) + forward * depth * 0.5, forward)
+
+
+## Adds a regiment with its front middle at anchor and puts its soldiers in their places.
+func _add_regiment(reg: Dictionary, anchor: Vector2, forward: Vector2) -> void:
+	reg["anchor"] = anchor
+	reg["forward"] = forward
+	reg["charging"] = false
+	reg["target"] = -1
+	reg["active"] = reg["members"].size()
+	reg["centre"] = anchor
+	var id := regiments.size()
+	regiments.append(reg)
+	var files: int = reg["files"]
+	var members: PackedInt32Array = reg["members"]
+	for m in members.size():
+		var i := members[m]
+		var off := Vector2((m % files - (files - 1) * 0.5) * FILE_GAP, (m / files) * RANK_GAP)
+		# A little untidiness, so the ranks don't look like a grid of clones.
+		off += Vector2(rng.randf_range(-0.12, 0.12), rng.randf_range(-0.15, 0.15))
+		slot[i] = off
+		regiment[i] = id
+		pos[i] = _slot_world(reg, off)
+		yaw[i] = _yaw_of(forward)
 
 
 func _slot_world(reg: Dictionary, off: Vector2) -> Vector2:

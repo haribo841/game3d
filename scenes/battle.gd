@@ -26,6 +26,8 @@ const IMPACT := 0.3                  # a blow lands this long after its swing st
 const BUDGET_USEC := 3000            # simulation work per frame (it catches up if it must)
 
 var seed_value := 0                  # 0 = pick a random seed when the scene opens
+var keep_field := false              # true = a new battle reuses the same field
+var side_names := ["Red", "Blue"]    # what the head count along the top calls the sides
 var choices := [[4, 0], [4, 1]]      # [size index, mix index] for Red and Blue
 
 var view: RetroView
@@ -83,14 +85,25 @@ var seed_box: SpinBox
 var speed_buttons: Array[Button] = []
 var pause_button: Button
 var auto_button: Button
+var new_button: Button
+var replay_button: Button
+var controls_panel: PanelContainer
+var help_label: Label
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
 	randomize()
 	if seed_value <= 0:
 		seed_value = randi() % 100000
+	_setup_world()
+	_build_ui()
+	start_battle()
+
+
+## The 3D view, camera, effects and slicer (everything but the battle itself).
+func _setup_world() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	view = RetroView.new()
 	view.pixel_size = 2
 	add_child(view)
@@ -109,8 +122,6 @@ func _ready() -> void:
 	cam.moved_by_hand.connect(_on_camera_moved)
 	ring = _make_ring()
 	world.add_child(ring)
-	_build_ui()
-	start_battle()
 
 
 # ============================================================ setting up
@@ -118,6 +129,13 @@ func _ready() -> void:
 func start_battle() -> void:
 	_clear()
 	UnitFactory._next_id = 1
+	var made := _make_armies()
+	_begin(made["armies"], made.get("plan", {}))
+
+
+## The two armies for the next battle: {"armies": [red, blue], "plan": {...}}
+## (plan = where regiments stand, see FieldBattle; none = they line up alone).
+func _make_armies() -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var armies: Array = []
@@ -130,16 +148,22 @@ func start_battle() -> void:
 		else:
 			mix = {MIXES[mix_index]: 1}
 		armies.append(UnitFactory.make_army(mix, size, side, rng))
-	fb = FieldBattle.new(armies[0], armies[1], seed_value * 7919 + 17)
+	return {"armies": armies}
+
+
+## Sets up the field battle and its drawing, and starts the clock.
+func _begin(armies: Array, plan: Dictionary) -> void:
+	fb = FieldBattle.new(armies[0], armies[1], seed_value * 7919 + 17, plan)
 	fb.keep_events = true
 	var half_w := 10.0
 	var half_d := 10.0
 	for p in fb.pos:
 		half_w = maxf(half_w, absf(p.x))
 		half_d = maxf(half_d, absf(p.y))
-	field = Battlefield.new()
-	world.add_child(field)
-	field.build(half_w, half_d, seed_value)
+	if field == null:
+		field = Battlefield.new()
+		world.add_child(field)
+		field.build(half_w, half_d, seed_value)
 	crowd = CrowdRenderer.new()
 	world.add_child(crowd)
 	crowd.setup(fb)
@@ -161,21 +185,30 @@ func start_battle() -> void:
 	running = true
 	finished = false
 	end_shown = false
-	cam.limit = maxf(half_w, half_d) + 60.0
-	cam.target = Vector3(0, 0, half_d * 0.55)
-	cam.yaw = 0.0
-	cam.pitch = -24.0
-	cam.distance = clampf(half_w * 0.9, 28.0, 80.0)
+	_place_camera(half_w, half_d)
 	cam.follow = Callable()
 	cam.auto_goal = null
 	_auto = false
 	_update_auto_button()
 	log_label.clear()
 	_log_lines = 0
-	_log("[color=#e0a44a]Seed %d.[/color] %d Red against %d Blue. Every blow is rolled with the same dice as the duels; the soldiers near the middle of the screen get the detailed dice and are drawn in full." % [
-			seed_value, armies[0].size(), armies[1].size()])
+	_log(_intro_text(armies))
 	banner.visible = false
 	_update_speed_buttons()
+
+
+## Where the camera starts: behind Red, looking over both armies.
+func _place_camera(half_w: float, half_d: float) -> void:
+	cam.limit = maxf(half_w, half_d) + 60.0
+	cam.target = Vector3(0, 0, half_d * 0.55)
+	cam.yaw = 0.0
+	cam.pitch = -24.0
+	cam.distance = clampf(half_w * 0.9, 28.0, 80.0)
+
+
+func _intro_text(armies: Array) -> String:
+	return "[color=#e0a44a]Seed %d.[/color] %d Red against %d Blue. Every blow is rolled with the same dice as the duels; the soldiers near the middle of the screen get the detailed dice and are drawn in full." % [
+			seed_value, armies[0].size(), armies[1].size()]
 
 
 func _clear() -> void:
@@ -194,7 +227,7 @@ func _clear() -> void:
 	if crowd != null:
 		crowd.queue_free()
 		crowd = null
-	if field != null:
+	if field != null and not keep_field:
 		field.queue_free()
 		field = null
 	if fb != null:
@@ -700,6 +733,7 @@ func _build_ui() -> void:
 
 	# Controls.
 	var ctl := _panel()
+	controls_panel = ctl
 	ctl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ctl.position = Vector2(-440, -132)
 	ctl.custom_minimum_size = Vector2(430, 0)
@@ -719,10 +753,11 @@ func _build_ui() -> void:
 	var row2 := HBoxContainer.new()
 	col.add_child(row2)
 	auto_button = _button(row2, "Auto camera", toggle_auto)
-	_button(row2, "New battle...", func() -> void: setup_panel.visible = not setup_panel.visible)
-	_button(row2, "Replay", start_battle)
+	new_button = _button(row2, "New battle...", func() -> void: setup_panel.visible = not setup_panel.visible)
+	replay_button = _button(row2, "Replay", start_battle)
 	_button(row2, "Menu", _to_menu)
 	var help := Label.new()
+	help_label = help
 	help.text = "WASD move  Q/E turn  right-drag look  wheel zoom  click a soldier to follow"
 	help.add_theme_color_override("font_color", DIM)
 	help.add_theme_font_size_override("font_size", 11)
@@ -826,8 +861,8 @@ func _build_banner() -> void:
 
 func _update_hud() -> void:
 	var c := fb.census()
-	red_label.text = "Red %d" % c[0][0]
-	blue_label.text = "Blue %d" % c[1][0]
+	red_label.text = "%s %d" % [side_names[0], c[0][0]]
+	blue_label.text = "%s %d" % [side_names[1], c[1][0]]
 	var shown := minf(clock, fb.time)
 	clock_label.text = "%d:%02d%s%s" % [int(shown) / 60, int(shown) % 60,
 			"  x%s" % ("½" if speed == 0.5 else str(int(speed))), "  PAUSED" if paused else ""]

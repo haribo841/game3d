@@ -745,7 +745,6 @@ def field_textures():
     """Step 3 battlefield: grass, trampled earth, rock, bark, leaves, far hills.
     Runs last, so the textures above come out exactly as before."""
     s = 64
-    y, x = yy(s, s)
     # Grass: muted olive with darker tufts and a few dry blades. Only fine
     # detail, so the 2 m tiles don't show (the ground shader adds big patches).
     n = fbm(s, s, 8, 3)

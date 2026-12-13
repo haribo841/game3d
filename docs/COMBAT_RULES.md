@@ -309,3 +309,60 @@ about 40 ms at the peak of the melee. There are four steps per second of
 battle, so even at the peak the simulation needs less than a sixth of one
 processor core at normal speed. The work of each step is spread over the
 frames before it is needed, so the picture stays smooth.
+
+---
+
+## 10. The campaign (Step 4)
+
+The autobattler adds no new combat rules. You buy regiments, place them in
+your zone, and the battle runs exactly like section 9, with your regiments
+standing where you put them instead of lining up on their own.
+
+### Prices
+
+`tests/price_units.gd` lets an army of one unit type fight a mixed army of
+150 soldiers (the "mixed army (A)" shares), many times, and finds how many of
+that type it takes to win half the time:
+
+| Unit | Needed to beat 150 mixed | Gold per soldier (swordsman = 4) | Regiment | Price |
+|---|---|---|---|---|
+| Knight | 64 | 9.25 | 10 | 95 |
+| Spearman | 128 | 4.62 | 20 | 90 |
+| Swordsman | 148 | 4.00 | 20 | 80 |
+| Berserker | 151 | 3.92 | 15 | 60 |
+| Axeman | 158 | 3.75 | 20 | 75 |
+| Maceman | 161 | 3.68 | 20 | 75 |
+| Cutthroat | 172 | 3.44 | 20 | 70 |
+| Levy | 234 | 2.53 | 30 | 75 |
+
+So on average every gold piece buys the same strength, and what decides a
+battle is the match-up and how you place your regiments. Match-ups are real:
+against the 80 knights of battle 7, macemen win easily while swordsmen and
+cutthroats lose every time, because blunt weapons work through plate.
+
+### The battles
+
+Each battle has a fixed enemy army (regiment types and places in
+`data/campaign.gd`) and a gold budget: about 1.4 times what the enemy army
+would cost in the first battle, falling to about 0.9 to 0.95 in the last ones.
+`tests/campaign_check.gd` tries twelve simple armies on every battle (all of
+one type, and some mixes, lined up in rows) over three seeds:
+
+| Battle | Gold | Enemy worth | Best simple army wins | Half the simple armies win at least |
+|---|---|---|---|---|
+| 1. A village quarrel | 210 | 150 | 3 of 3 | 3 of 3 |
+| 2. The spear wall | 410 | 345 | 3 of 3 | 3 of 3 |
+| 3. Hired blades | 440 | 380 | 3 of 3 | 2 of 3 |
+| 4. Raiders from the north | 460 | 420 | 3 of 3 | 2 of 3 |
+| 5. The baron's men | 500 | 520 | 3 of 3 | 3 of 3 |
+| 6. Iron and oak | 820 | 815 | 3 of 3 | 1 of 3 |
+| 7. The holy order | 680 | 760 | 3 of 3 | 1 of 3 |
+| 8. The king's host | 2030 | 2140 | 3 of 3 | 0 of 3 |
+
+A thoughtful army, placed well, does better than these simple ones.
+
+### Medals and dice
+
+A win gives a bronze medal, silver if more than 35% of your soldiers are
+still standing, gold above 60%. Every new try rolls new dice ("Watch again"
+replays the same ones), so a close battle can go either way.
