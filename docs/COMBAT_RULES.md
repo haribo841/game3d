@@ -366,3 +366,48 @@ A thoughtful army, placed well, does better than these simple ones.
 A win gives a bronze medal, silver if more than 35% of your soldiers are
 still standing, gold above 60%. Every new try rolls new dice ("Watch again"
 replays the same ones), so a close battle can go either way.
+
+## 11. Your own regiments (the Armoury)
+
+A design (`data/designs.gd`) is a unit type plus fixed gear: one weapon and its
+material, a shield, and at most one armour piece per slot (helmet, coif,
+padding, body, chest plate, forearms, hands, legs, shins, feet). Its soldiers
+are rolled like any other (`UnitFactory.make_design`): build, skills, name and
+looks come from the unit type, so a design changes only what they carry. The
+weapon skill range of the unit type applies to whatever weapon the design
+gives them (a levy with a longsword is a raw swordsman). A two-handed weapon
+and a shield never go together.
+
+### Prices
+
+Every design is priced by `combat/design_rater.gd`:
+
+1. 300 soldiers of the design fight one practice duel each against a soldier of
+   the mixed army (A), with the quick tables. The standard soldiers of the
+   same unit type (random gear, as in the shop) fight the very same 300 duels:
+   same opponents, same builds, same dice.
+2. Each side's share of wins `w` becomes log-odds, `ln(w / (1 - w))`.
+3. price = shop price of the unit type x exp(0.38 x (log-odds of the design -
+   log-odds of the standard soldiers)), rounded to 5 gold, at least 10.
+
+0.38 is not a guess: across the eight unit types, the log of the shop price
+per soldier rises by 0.38 for each step of log-odds in these duels
+(`tests/price_designs.gd` fits it). The price is kept with the design together
+with a stamp of the rules it was measured with; if a later version changes
+the gear, unit or campaign numbers, designs are measured again.
+
+`tests/price_designs.gd -- field` checks the rule against real field battles,
+measured exactly like the shop prices in section 10:
+
+| Design | Armoury price | Real battles say |
+|---|---|---|
+| Levies in full steel (spear, kite shield, helm, mail, breastplate, vambraces, leggings, greaves) | 255 | 207 |
+| Knights in rags (wooden club, no armour) | 20 | 18 |
+| Swordsmen in plate (steel sword, kite shield, great helm, mail, breastplate) | 125 | 123 |
+| Berserkers in mail (steel great axe, iron helm and mail shirt) | 65 | 66 |
+| Cutthroats with spears (spear, round shield, leather jerkin) | 105 | 108 |
+| Levies with copper hatchets and nothing else | 60 | 45 |
+
+Where the rule is off it errs on the dear side (the levies in full steel, the
+copper hatchets), never the cheap side, so the Armoury can't be used to buy
+strength below its worth.

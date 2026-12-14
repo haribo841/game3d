@@ -40,7 +40,9 @@ var levels_panel: PanelContainer
 var levels_box: VBoxContainer
 var shop_panel: PanelContainer
 var gold_label: Label
-var shop_buttons := {}                     # unit type -> Button
+var shop_buttons := {}                     # unit type or design key -> Button
+var shop_tabs: Array = []                  # the two tab buttons
+var shop_pages: Array = []                 # the two lists (regiments, your designs)
 var plan_info_panel: PanelContainer
 var plan_info: RichTextLabel
 var plan_bar: PanelContainer
@@ -63,7 +65,14 @@ func _ready() -> void:
 	world.add_child(field)
 	field.build(FIELD_HALF.x, FIELD_HALF.y, 7)
 	_make_zone_and_ghost()
-	show_levels()
+	if Designs.resume_level >= 0:
+		# Back from the Armoury: straight to the battle you were planning.
+		var lvl := Designs.resume_level
+		Designs.resume_level = -1
+		start_plan(lvl)
+		show_shop_tab(1)
+	else:
+		show_levels()
 
 
 # ============================================================ phases
@@ -88,7 +97,7 @@ func start_plan(n: int) -> void:
 	level = clampi(n, 0, Campaign.LEVELS.size() - 1)
 	placed = []
 	for e in saved_plans.get(level, []):
-		if Campaign.UNITS.has(e[0]):
+		if Campaign.has_unit(e[0]):
 			placed.append({"type": e[0], "centre": Vector2(e[1], e[2]), "seed": int(e[3])})
 	_next_seed = 1
 	for o in placed:
@@ -323,7 +332,7 @@ func _take_seed() -> int:
 ## Puts a regiment of type_id at centre c. Returns false if it doesn't fit or
 ## costs more than the gold left. (The clicks use this; so do the tests.)
 func place(type_id: String, c: Vector2, looks_seed := -1) -> bool:
-	var cost: int = Campaign.UNITS[type_id]["cost"]
+	var cost: int = Campaign.unit(type_id)["cost"]
 	if cost > gold_left or not Campaign.fits(type_id, c, placed):
 		return false
 	placed.append({"type": type_id, "centre": c, "seed": looks_seed if looks_seed >= 0 else _take_seed()})
@@ -334,7 +343,7 @@ func place(type_id: String, c: Vector2, looks_seed := -1) -> bool:
 
 ## Sends regiment k home: its gold comes back.
 func remove(k: int) -> void:
-	gold_left += int(Campaign.UNITS[placed[k]["type"]]["cost"])
+	gold_left += int(Campaign.unit(placed[k]["type"])["cost"])
 	placed.remove_at(k)
 	_build_preview()
 
@@ -356,7 +365,7 @@ func _left_click(screen_pos: Vector2) -> void:
 			var moved = held["from_centre"] != null
 			held = null
 			# Keep buying the same unit while there is gold for it.
-			if not moved and gold_left >= int(Campaign.UNITS[t]["cost"]):
+			if not moved and gold_left >= int(Campaign.unit(t)["cost"]):
 				held = {"type": t, "seed": _take_seed(), "from_centre": null}
 			_update_shop()
 		return
@@ -438,7 +447,7 @@ func _update_ghost() -> void:
 		return
 	var t: String = held["type"]
 	var fp := Campaign.footprint(t)
-	var ok: bool = Campaign.fits(t, g, placed) and int(Campaign.UNITS[t]["cost"]) <= gold_left
+	var ok: bool = Campaign.fits(t, g, placed) and int(Campaign.unit(t)["cost"]) <= gold_left
 	_ghost.visible = true
 	_ghost.position = Vector3(g.x, 0.06, g.y)
 	_ghost.scale = Vector3(fp.x, 1.0, fp.y)
@@ -454,7 +463,7 @@ func _rebuild_labels() -> void:
 	var lists := [placed, Campaign.enemy_regiments(level)]
 	for side in 2:
 		for o in lists[side]:
-			var u: Dictionary = Campaign.UNITS[o["type"]]
+			var u: Dictionary = Campaign.unit(o["type"])
 			var l := Label.new()
 			l.text = "%s\n%d" % [u["name"], u["count"]]
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -555,7 +564,8 @@ func _build_campaign_ui() -> void:
 	levels_box.add_theme_constant_override("separation", 6)
 	levels_panel.add_child(levels_box)
 
-	# Shop on the left.
+	# Shop on the left, with two tabs: the regiments, and your own designs
+	# from the Armoury.
 	shop_panel = _panel()
 	shop_panel.position = Vector2(10, 10)
 	shop_panel.custom_minimum_size = Vector2(300, 0)
@@ -565,23 +575,29 @@ func _build_campaign_ui() -> void:
 	shop_panel.add_child(col)
 	_label(col, "Your army", GOLD, 18)
 	gold_label = _label(col, "", TEXT, 15)
+	var tabs := HBoxContainer.new()
+	col.add_child(tabs)
+	shop_tabs = [_button(tabs, "Regiments", show_shop_tab.bind(0)),
+			_button(tabs, "Your designs (%d)" % Designs.all().size(), show_shop_tab.bind(1))]
+	for k in 2:
+		var page := VBoxContainer.new()
+		page.add_theme_constant_override("separation", 4)
+		col.add_child(page)
+		shop_pages.append(page)
 	for t in Campaign.UNITS:
-		var u: Dictionary = Campaign.UNITS[t]
-		var b := Button.new()
-		b.text = "%s (%d)   %d gold" % [u["name"], u["count"], u["cost"]]
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.focus_mode = Control.FOCUS_NONE
-		b.tooltip_text = u["text"]
-		b.pressed.connect(select_unit.bind(t))
-		col.add_child(b)
-		var d := Label.new()
-		d.text = u["text"]
-		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d.custom_minimum_size = Vector2(290, 0)
-		d.add_theme_font_size_override("font_size", 11)
-		d.add_theme_color_override("font_color", DIM)
-		col.add_child(d)
-		shop_buttons[t] = b
+		_shop_entry(shop_pages[0], t)
+	for d in Designs.all():
+		_shop_entry(shop_pages[1], Designs.key_of(d))
+	var none := Label.new()
+	none.text = "Make your own regiments in the Armoury: pick their weapons, shields and armour, and they show up here with a price of their own." if Designs.all().is_empty() \
+			else "Change or add designs in the Armoury. Your army here is kept."
+	none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	none.custom_minimum_size = Vector2(290, 0)
+	none.add_theme_font_size_override("font_size", 12)
+	none.add_theme_color_override("font_color", TEXT if Designs.all().is_empty() else DIM)
+	shop_pages[1].add_child(none)
+	_button(shop_pages[1], "Open the Armoury", open_armoury)
+	show_shop_tab(0)
 
 	# What this battle is about, along the top.
 	plan_info_panel = _panel()
@@ -600,8 +616,8 @@ func _build_campaign_ui() -> void:
 	# Buttons while planning.
 	plan_bar = _panel()
 	plan_bar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	plan_bar.position = Vector2(-470, -150)
-	plan_bar.custom_minimum_size = Vector2(460, 0)
+	plan_bar.position = Vector2(-530, -150)
+	plan_bar.custom_minimum_size = Vector2(520, 0)
 	add_child(plan_bar)
 	var pc := VBoxContainer.new()
 	plan_bar.add_child(pc)
@@ -615,6 +631,7 @@ func _build_campaign_ui() -> void:
 	fight_button = _button(row, "  Fight!  ", start_fight)
 	fight_button.add_theme_font_size_override("font_size", 20)
 	_button(row, "Clear army", clear_army)
+	_button(row, "Armoury", open_armoury).tooltip_text = "Design your own regiments (your army here is kept)."
 	_button(row, "All battles", show_levels)
 	_button(row, "Menu", _to_menu)
 
@@ -640,6 +657,43 @@ func _build_campaign_ui() -> void:
 	_button(rr, "Watch again", func() -> void: start_fight(false))
 	_button(rr, "All battles", show_levels)
 	_button(rr, "Close", func() -> void: result_panel.visible = false)
+
+
+## One shop button (and its description) for a unit type or a design.
+func _shop_entry(parent: Control, key: String) -> void:
+	var u: Dictionary = Campaign.unit(key)
+	var b := Button.new()
+	b.text = "%s (%d)   %d gold" % [u["name"], u["count"], u["cost"]]
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.focus_mode = Control.FOCUS_NONE
+	b.clip_text = true
+	b.custom_minimum_size = Vector2(290, 0)
+	b.tooltip_text = u["text"]
+	b.pressed.connect(select_unit.bind(key))
+	parent.add_child(b)
+	var d := Label.new()
+	d.text = u["text"]
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d.custom_minimum_size = Vector2(290, 0)
+	d.add_theme_font_size_override("font_size", 11)
+	d.add_theme_color_override("font_color", DIM)
+	parent.add_child(d)
+	shop_buttons[key] = b
+
+
+## 0 = the regiments, 1 = your designs.
+func show_shop_tab(k: int) -> void:
+	for i in shop_pages.size():
+		(shop_pages[i] as Control).visible = i == k
+		(shop_tabs[i] as Button).modulate = GOLD if i == k else Color.WHITE
+	shop_panel.reset_size()
+
+
+## Opens the Armoury; its Back button comes back to this battle's planning.
+func open_armoury() -> void:
+	_save_plan()
+	Designs.resume_level = level
+	get_tree().change_scene_to_file("res://scenes/armoury.tscn")
 
 
 func _fill_levels() -> void:
@@ -720,12 +774,12 @@ func _update_shop() -> void:
 	gold_label.text = "Gold: %d of %d" % [gold_left, lv["gold"]]
 	for t in shop_buttons:
 		var b: Button = shop_buttons[t]
-		var can := int(Campaign.UNITS[t]["cost"]) <= gold_left
+		var can := int(Campaign.unit(t)["cost"]) <= gold_left
 		b.disabled = not can and not (held != null and held["type"] == t)
 		b.modulate = GOLD if (held != null and held["type"] == t) else Color.WHITE
 	var mine := 0
 	for o in placed:
-		mine += int(Campaign.UNITS[o["type"]]["count"])
+		mine += int(Campaign.unit(o["type"])["count"])
 	var enemies := 0
 	var kinds := {}
 	for e in lv["enemy"]:

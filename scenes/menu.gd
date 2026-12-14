@@ -17,6 +17,8 @@ func _ready() -> void:
 		return
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	Engine.time_scale = 1.0
+	Designs.resume_level = -1
+	Designs.from_armoury = false
 	view = RetroView.new()
 	add_child(view)
 	var world := Node3D.new()
@@ -69,6 +71,8 @@ func _build_ui() -> void:
 	box.add_child(_gap(10))
 	_button(box, "Campaign", "Eight battles. Buy regiments with your gold, place them, fight, try again.",
 			"res://scenes/campaign.tscn")
+	_button(box, "Armoury", "The character editor: give your own regiments weapons, shields and armour.",
+			"res://scenes/armoury.tscn")
 	_button(box, "Quick battle", "Two armies of up to 1500 a side. Pick the sizes and units and watch.",
 			"res://scenes/battle.tscn")
 	_button(box, "Watch a duel", "Two soldiers fight. Every blow and every cut comes from the combat dice.",

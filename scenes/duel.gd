@@ -15,6 +15,7 @@ const DIM := Color("#8a8072")
 
 var seed_value := 1
 var picks := ["random", "random"]
+var choices: Array = []                 # TYPES, then your designs from the Armoury ("my:3")
 
 var view: RetroView
 var world: Node3D
@@ -82,7 +83,18 @@ func _ready() -> void:
 	cam.pitch = -13.0
 	cam.auto_turn = 5.0
 	cam.make_current()
+	choices = TYPES.duplicate()
+	for d in Designs.all():
+		choices.append(Designs.key_of(d))
+	if not Designs.duel_request.is_empty():
+		# Opened from the Armoury: one of your designs against a random soldier.
+		for i in 2:
+			if Designs.duel_request[i] in choices:
+				picks[i] = Designs.duel_request[i]
+		Designs.duel_request = []
 	_build_ui()
+	for i in 2:
+		pick_buttons[i].select(maxi(0, choices.find(picks[i])))
 	start_duel()
 
 
@@ -94,12 +106,14 @@ func start_duel() -> void:
 	_clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value * 7919 + 17      # the same soldiers as the text simulator makes
-	var red := UnitFactory.make(_pick(picks[0], rng), 0, rng)
-	var blue := UnitFactory.make(_pick(picks[1], rng), 1, rng)
+	var red := UnitFactory.make_any(_pick(picks[0], rng), 0, rng)
+	var blue := UnitFactory.make_any(_pick(picks[1], rng), 1, rng)
 	soldiers = [red, blue]
 	var roster := BattleReport.roster(soldiers, true)
 	for i in 2:
 		name_labels[i].text = "%s, %s" % [soldiers[i].name, soldiers[i].unit_name]
+		if Designs.is_key(picks[i]) and not Designs.find(picks[i]).is_empty():
+			name_labels[i].text += " (%s)" % Designs.find(picks[i])["name"]
 		gear_labels[i].text = soldiers[i].gear_text()     # before the fight: gear can be dropped
 	for s in soldiers:
 		var m := FighterModel.new()
@@ -477,11 +491,12 @@ func _build_ui() -> void:
 		lab.add_theme_color_override("font_color", Color(Narrator.COLORS["red"] if i == 0 else Narrator.COLORS["blue"]))
 		line.add_child(lab)
 		var opt := OptionButton.new()
-		for ty in TYPES:
-			opt.add_item(ty)
+		for ty in choices:
+			opt.add_item("yours: " + str(Designs.find(ty)["name"]) if Designs.is_key(ty) else ty)
 		opt.focus_mode = Control.FOCUS_NONE
 		opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		opt.item_selected.connect(func(idx: int) -> void: picks[i] = TYPES[idx])
+		opt.fit_to_longest_item = false
+		opt.item_selected.connect(func(idx: int) -> void: picks[i] = choices[idx])
 		line.add_child(opt)
 		pick_buttons.append(opt)
 	var srow := HBoxContainer.new()
@@ -502,7 +517,7 @@ func _build_ui() -> void:
 		seed_value = randi() % 100000
 		start_duel())
 	_button(brow, "Replay", start_duel)
-	_button(brow, "Menu", _to_menu)
+	_button(brow, "Armoury" if Designs.from_armoury else "Menu", _to_menu)
 	var prow := HBoxContainer.new()
 	ctl.add_child(prow)
 	pause_button = _button(prow, "Pause", toggle_pause)
@@ -590,6 +605,10 @@ func toggle_pause() -> void:
 
 func _to_menu() -> void:
 	Engine.time_scale = 1.0
+	if Designs.from_armoury:
+		Designs.from_armoury = false
+		get_tree().change_scene_to_file("res://scenes/armoury.tscn")
+		return
 	get_tree().change_scene_to_file("res://scenes/menu.tscn")
 
 

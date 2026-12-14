@@ -1,4 +1,4 @@
-# Game3D: the autobattler demo (Step 4)
+# Game3D: the autobattler demo (Step 5, with the Armoury)
 
 A small autobattler with Quake-style graphics. You get gold, buy regiments of
 soldiers, place them on your side of a field and press **Fight**. Then you
@@ -7,6 +7,11 @@ armour layers, tissue, organs, cut limbs), and the soldiers near the camera are
 drawn in full 3D, so when the dice say a limb comes off, the blade cuts it
 along a free plane at the rolled angle. Win to open the next battle, lose and
 try another army.
+
+New: the **Armoury**, a character editor. Pick who your soldiers are, then
+their weapon, shield and every piece of armour (and whether it's copper,
+bronze, iron or steel), and watch the 3D fighter put it on. Each design gets a
+fair campaign price and joins the campaign shop as a regiment of your own.
 
 The earlier steps are still in the menu: the quick battle (any two armies of
 up to 1500 a side), the duel arena, blade mode and the text combat simulator.
@@ -25,7 +30,8 @@ switch between a window and full screen.
 Your campaign progress and your last army for each battle are saved by
 themselves in `%APPDATA%\Game3D\campaign.cfg` (paste `%APPDATA%\Game3D`
 into the address bar of a File Explorer window to find it). Delete that file,
-or press **Start over** in the campaign, to begin again.
+or press **Start over** in the campaign, to begin again. Your Armoury designs
+are saved next to it, in `designs.cfg`; delete that file to forget them all.
 
 The game needs a graphics card that does OpenGL 3.3, which almost every PC
 from the last ten years has.
@@ -55,6 +61,7 @@ from the last ten years has.
 | Button | What it does |
 |---|---|
 | **Campaign** | The autobattler: eight battles, each with its own enemy army and gold to spend. |
+| **Armoury** | The character editor: give your own regiments their weapons, shields and armour. |
 | **Quick battle** | Two armies of 500 clash on a field (you can pick other sizes and units). |
 | **Watch a duel** | Red against Blue in the arena. The fight is rolled with the Step 1 dice, then acted out in 3D. |
 | **Blade mode** | Three standing targets, crates, a barrel and a straw dummy. Drag the mouse to cut through anything. |
@@ -101,6 +108,13 @@ swordsmen or 234 levies), so a regiment's price matches how much it helps.
 Some units still do better against some enemies (try macemen against the
 knights of battle 7).
 
+Your own designs from the Armoury are on the second tab of the shop, **Your
+designs**: click one and place it like any other regiment. The **Armoury**
+button in the bottom bar takes you to the Armoury, and its **Back to the
+campaign** button brings you back to the same battle with your army still in
+place. (If you made a design dearer and your army no longer fits your gold,
+the army is cleared.)
+
 ### Watching
 
 The battle is the same as the quick battle below (same camera keys). Your
@@ -112,6 +126,71 @@ and **All battles**.
 Each new try rolls new dice, so the same army can win one time and lose the
 next if the fight is close. Where you look matters a little too: soldiers in
 the detail zone get the detailed dice instead of the quick tables.
+
+## The Armoury (the character editor)
+
+Click **Armoury** in the menu, or the **Armoury** button while you plan a
+campaign battle. The fighter in the middle wears whatever you pick, straight
+away. Right-drag to turn the camera around him, the mouse wheel zooms.
+
+1. **Your designs** (top left) is the list of your own regiments. The first
+   time, one is made for you ("My swordsmen"). **New** makes another one,
+   **Copy** copies the one you are on, **Delete** removes it (click twice).
+   Click a name in the list to open that design.
+2. **Name**: type any name. It's what the campaign shop calls the regiment.
+3. **Soldiers**: who wears the gear. This picks their build and training
+   (strength, weapon skill, dodging) and how many there are in a regiment
+   (30 levies, 20 swordsmen, 10 knights...). Gear doesn't teach anyone to fight:
+   levies in full steel are much harder to hurt, but still fight like farmers.
+4. **Gear** (right): one list per slot. First the weapon and its metal, then
+   the shield, then the armour from head to feet. Metal pieces have a second
+   list: copper, bronze, iron or steel (steel protects best). Pick **none** to
+   take a piece off. Hover over a piece in an open list to see what it stops.
+   Weapons marked "2 hands" leave no hand free for a shield, so the shield
+   list goes grey.
+5. **Give them their usual gear** puts back what that unit type normally
+   carries.
+
+Everything is saved by itself as you click (a small green "saved" flashes).
+
+Under the gear, the bars show how much cutting force the armour stops on each
+part of the body (on average, counting the gaps), and the line below sums up
+the whole body and how much the armour slows dodging down. The weapon line at
+the bottom says what kind of blows the weapon deals, its reach and how fast
+it is.
+
+**Campaign price** (bottom left): after every change, 300 of your soldiers
+fight practice duels against soldiers of a mixed army, which takes about a
+second. The standard soldiers of the same type fight the very same duels, and
+the price goes up or down from the shop price by how much better or worse your
+design did. So the usual gear costs about the shop price, levies in full steel
+cost about three times as much, and knights in rags almost nothing.
+
+The pricing rule was checked against real field battles, the same way the shop
+prices were measured (how many soldiers it takes to beat a mixed army of 150):
+
+| Design | Armoury price | Real battles say |
+|---|---|---|
+| Levies in full steel (spear, kite shield, helm, mail, breastplate, vambraces, leggings, greaves) | 255 | 207 |
+| Knights in rags (wooden club, no armour) | 20 | 18 |
+| Swordsmen in plate (steel sword, kite shield, great helm, mail, breastplate) | 125 | 123 |
+| Berserkers in mail (steel great axe, iron helm and mail shirt) | 65 | 66 |
+| Cutthroats with spears (spear, round shield, leather jerkin) | 105 | 108 |
+| Levies with copper hatchets and nothing else | 60 | 45 |
+
+Where the rule is off, it errs on the dear side, so the Armoury can't be used
+to buy strength for less than it's worth.
+
+| Button | What it does |
+|---|---|
+| **Swing** (or **Space**) | Shows one of the weapon's attacks. Click again for its next attack. |
+| **Block** | A shield block, or a parry if there is no shield. |
+| **New face** | Another face for the fighter shown here. In battle every soldier gets his own face, colours and build anyway. |
+| **Try in a duel** | Opens the duel arena: one of your soldiers against a random soldier. The duel's **Armoury** button brings you back. |
+| **Menu** / **Back to the campaign** (or **Esc**) | Leaves the Armoury. |
+
+In **Watch a duel** your designs are in the Red and Blue lists too (they start
+with "yours:"), so you can also put two of your designs against each other.
 
 ## The quick battle
 
@@ -159,7 +238,7 @@ cut.
 
 | Control | What it does |
 |---|---|
-| **Red / Blue** lists | Pick the unit type for each side, or leave "random". |
+| **Red / Blue** lists | Pick the unit type for each side, or leave "random". Your Armoury designs are at the bottom of the lists ("yours: ..."). |
 | **Seed** | The number behind all the dice. The same seed and units always give the same fight. |
 | **New fight** (or **N**) | A new seed, a new fight. |
 | **Replay** (or **R**) | Plays the same fight again from the start. |
@@ -217,6 +296,9 @@ section 9 about armies).
 | Medal limits, what the campaign screens say | `scenes/campaign.gd` |
 | Combat rules and numbers | the `data/` folder (see `docs/COMBAT_RULES.md`) |
 | Soldier looks: skin, hair, team colours, which armour shows | `fighter/fighter_look.gd` |
+| The Armoury screen | `scenes/armoury.gd` |
+| The Armoury's armour slots and metals | `ARMOUR_SLOTS` and `METALS` at the top of `data/designs.gd` |
+| How the Armoury prices a design (how many practice duels, how steep) | `combat/design_rater.gd` (then run `tests/price_designs.gd -- field` to check against real battles) |
 | Body proportions and joints | the `JOINTS` and `PARTS` lists at the top of `fighter/fighter_model.gd` |
 | Swing, block and fall poses | `fighter/poses.gd` (angles in degrees, one line per pose) |
 | Weapon and shield shapes | `fighter/weapon_models.gd` |
@@ -237,8 +319,9 @@ with numpy and Pillow (`python tools/make_textures.py`).
 ## What's where
 
 ```
-scenes/    the menu, the campaign, the battle, the duel and blade mode (start here)
+scenes/    the menu, the campaign, the Armoury, the battle, the duel and blade mode (start here)
   campaign.gd        planning, fighting and results (builds on battle.gd)
+  armoury.gd         the character editor
 army/      drawing whole armies
   crowd_renderer.gd  draws every soldier outside the detail zone in a few draw calls
   crowd_mesh.gd      the low-detail soldier meshes, made from the full fighters
@@ -263,8 +346,10 @@ arena/     the arena, torches, camera and the retro pixel filter
 fx/        blood, stump bleeding, sparks, blood pools
 art/       the concept art and all textures
 tools/     the texture generator (optional)
-data/      all the combat numbers (from Step 1) and the campaign (campaign.gd)
-combat/    the rules engine (from Step 1); field_battle.gd moves the armies
+data/      all the combat numbers (from Step 1), the campaign (campaign.gd)
+           and your Armoury designs (designs.gd: slots, saving, loading)
+combat/    the rules engine (from Step 1); field_battle.gd moves the armies;
+           design_rater.gd prices Armoury designs with practice duels
 ui/        the Step 1 text simulator screen, and the F11 full-screen key
 export_presets.cfg  the Windows .exe settings (and a Linux build used for tests)
 icon.png, icon.ico  the game icon (made by tools/make_icon.py)
@@ -293,6 +378,8 @@ godot --headless --path . --script res://tests/scene_smoke.gd
 godot --headless --path . --script res://tests/field_tests.gd
 godot --headless --path . --script res://tests/battle_smoke.gd
 godot --headless --path . --script res://tests/campaign_smoke.gd
+godot --headless --path . --script res://tests/armoury_smoke.gd
+godot --headless --path . --script res://tests/price_designs.gd
 godot --headless --path . --script res://tests/campaign_check.gd
 godot --headless --path . --script res://tests/price_units.gd
 ```
@@ -303,11 +390,15 @@ simulation gives the same battle every time for the same seed (and how fast it
 runs with 1000 a side), and that a whole battle plays to the end, including
 that every limb the dice cut off a full-detail soldier really gets cut in 3D,
 that the campaign can be played through (placing by clicks, fighting,
-results, unlocking), that every campaign battle can be won with its gold
+results, unlocking), that the Armoury redresses the fighter, prices and saves
+designs and that they can be bought, placed and fought with in the campaign
+and the duel (`armoury_smoke`, it uses its own save file, never your designs),
+how the Armoury's prices compare with the shop (`price_designs`, add `-- field`
+for the real-battle check, about ten minutes), that every campaign battle can be won with its gold
 (`campaign_check`, a few minutes), and what each unit is worth (`price_units`,
 about ten minutes).
 
 An exported game can't run those scripts, so it has a built-in check instead:
 start an exported build with `-- --selftest` and it plays a campaign battle
-and a duel and quits with exit code 0 if all went well (only builds that
+and a duel, opens the Armoury and quits with exit code 0 if all went well (only builds that
 include the `tests` folder have it; the Windows .exe doesn't).

@@ -5,6 +5,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
+SHIELD_BLADE_ROW = "...kRRRRRRRRRRkSWkBBBBBBBBBBk..."
 ART = [
     "................................",
     "................................",
@@ -12,13 +13,13 @@ ART = [
     "...kRRRRRRRRRRRkkBBBBBBBBBBBk...",
     "...kRRRRRRRRRRRkkBBBBBBBBBBBk...",
     "...kRRRRRRRRRRkSSkBBBBBBBBBBk...",
-    "...kRRRRRRRRRRkSWkBBBBBBBBBBk...",
+    SHIELD_BLADE_ROW,
     "...kRrRRRRRRRRkSWkBBBBBBBBbBk...",
-    "...kRRRRRRRRRRkSWkBBBBBBBBBBk...",
-    "...kRRRRRRRRRRkSWkBBBBBBBBBBk...",
-    "...kRRRRRRRRRRkSWkBBBBBBBBBBk...",
-    "...kRRRRRRRRRRkSWkBBBBBBBBBBk...",
-    "...kRRRRRRRRRRkSWkBBBBBBBBBBk...",
+    SHIELD_BLADE_ROW,
+    SHIELD_BLADE_ROW,
+    SHIELD_BLADE_ROW,
+    SHIELD_BLADE_ROW,
+    SHIELD_BLADE_ROW,
     "...kRRRRRRRRRRkdWkBBBBBBBBBBk...",
     "...kRRRRRRRRRRkSdkBBBBBBBBBBk...",
     "....kRRRRRRRRRkdWkBBBBBBBBBk....",

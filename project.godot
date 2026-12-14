@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Game3D"
 config/description="An autobattler demo: buy an army, place it and watch the combat dice decide. Soldiers near the camera are drawn in full and sliced along any plane."
-config/version="0.4"
+config/version="0.5"
 run/main_scene="res://scenes/menu.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Game3D"

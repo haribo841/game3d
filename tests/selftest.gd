@@ -3,7 +3,7 @@ extends Node
 ## other tests/*.gd scripts). The menu opens this scene when the game is
 ## started with:   Game3D --headless -- --selftest
 ## (without --headless it also saves screenshots to the folder given after
-## --selftest). Plays a campaign battle and a duel, then quits with exit code 0
+## --selftest). Plays a campaign battle and a duel and opens the Armoury, then quits with exit code 0
 ## if everything worked. Only the Linux test build carries it.
 
 var failures := 0
@@ -83,5 +83,25 @@ func _run() -> void:
 	await shot("selftest_duel")
 	duel.queue_free()
 	Engine.time_scale = 1.0
+	await get_tree().process_frame
+	# The Armoury, with its own save file.
+	Designs.save_path = "user://selftest_designs.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Designs.save_path))
+	Designs.reload()
+	var a = load("res://scenes/armoury.tscn").instantiate()
+	add_child(a)
+	for i in 3:
+		await get_tree().process_frame
+	a.set_weapon("war_hammer")
+	a.set_piece("plate", "breastplate")
+	a.finish_rating()
+	check(a.model != null and a.model.weapon_id == "war_hammer", "the Armoury fighter holds the new weapon")
+	check(a.design.has("cost") and int(a.design["cost"]) > 0, "the Armoury prices a design")
+	print("selftest: armoury design costs %d gold" % int(a.design.get("cost", 0)))
+	for i in 10:
+		await get_tree().process_frame
+	await shot("selftest_armoury")
+	a.queue_free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Designs.save_path))
 	print("SELFTEST: %s" % ("ok" if failures == 0 else "FAIL (%d)" % failures))
 	get_tree().quit(0 if failures == 0 else 1)

@@ -65,6 +65,55 @@ static func make(type_id: String, side: int, rng: RandomNumberGenerator) -> Sold
 	return s
 
 
+## Rolls a soldier of one of your own designs (see Designs): build and skills
+## come from the design's unit type, the gear is exactly what the design says.
+static func make_design(d: Dictionary, side: int, rng: RandomNumberGenerator) -> Soldier:
+	var t: Dictionary = UnitTypes.TYPES[d["base"]]
+	var s := Soldier.new()
+	s.id = _next_id
+	_next_id += 1
+	s.side = side
+	s.unit_type = d["base"]
+	s.unit_name = t["name"]
+	s.ruthless = t.get("ruthless", 0.5)
+	s.name = random_name(rng)
+
+	var st: Dictionary = t["stats"]
+	s.strength = _frange(rng, st["strength"])
+	s.agility = _frange(rng, st["agility"])
+	s.toughness = _frange(rng, st["toughness"])
+
+	# Trained with whatever weapon the design gives them.
+	var sk: Dictionary = t["skills"]
+	var weapon_skill := _irange(rng, sk["weapon"])
+	s.skills["dodge"] = _irange(rng, sk["dodge"])
+	s.skills["shield"] = _irange(rng, sk["shield"])
+	s.skills["unarmed"] = rng.randi_range(0, 2)
+	if d["weapon"] != "":
+		s.weapon = {"id": d["weapon"], "material": d["weapon_material"]}
+		s.skills[WeaponData.WEAPONS[d["weapon"]]["skill"]] = weapon_skill
+		if not WeaponData.WEAPONS[d["weapon"]]["two_handed"] and d["shield"] != "":
+			s.shield = {"id": d["shield"]}
+	elif d["shield"] != "":
+		s.shield = {"id": d["shield"]}
+	s.armor = Designs.armour_list(d)
+
+	s.max_blood = 100.0
+	s.blood = s.max_blood
+	s.compute_quick_armor()
+	return s
+
+
+## A soldier of a unit type ("levy") or of one of your designs ("my:3").
+static func make_any(key: String, side: int, rng: RandomNumberGenerator) -> Soldier:
+	if Designs.is_key(key):
+		var d := Designs.find(key)
+		if not d.is_empty():
+			return make_design(d, side, rng)
+		key = "levy"
+	return make(key, side, rng)
+
+
 ## Builds an army. mix = {unit type: share}. Shares don't need to add up to 100.
 static func make_army(mix: Dictionary, size: int, side: int, rng: RandomNumberGenerator) -> Array[Soldier]:
 	var army: Array[Soldier] = []

@@ -109,6 +109,19 @@ const LEVELS := [
 ]
 
 
+## Shop entry ({count, cost, name, text}) for a unit type or for one of your
+## own designs from the Armoury ("my:3"). {} if there is no such unit.
+static func unit(key: String) -> Dictionary:
+	if Designs.is_key(key):
+		var d := Designs.find(key)
+		return {} if d.is_empty() else Designs.unit_entry(d)
+	return UNITS.get(key, {})
+
+
+static func has_unit(key: String) -> bool:
+	return not unit(key).is_empty()
+
+
 ## Gold the enemy army of a level would cost with the shop prices.
 static func enemy_value(level: int) -> int:
 	var v := 0
@@ -117,9 +130,9 @@ static func enemy_value(level: int) -> int:
 	return v
 
 
-## Width and depth (m) of one regiment of a unit type on the ground.
+## Width and depth (m) of one regiment of a unit type (or design) on the ground.
 static func footprint(type_id: String) -> Vector2:
-	return FieldBattle.block_size(int(UNITS[type_id]["count"])) + Vector2(1.0, 1.0)
+	return FieldBattle.block_size(int(unit(type_id)["count"])) + Vector2(1.0, 1.0)
 
 
 ## The enemy of a level as placements: [{type, centre, seed}].
@@ -141,9 +154,9 @@ static func build(regiments: Array, side: int) -> Dictionary:
 	for r in regiments:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = int(r["seed"])
-		var n: int = UNITS[r["type"]]["count"]
+		var n: int = unit(r["type"])["count"]
 		for k in n:
-			soldiers.append(UnitFactory.make(r["type"], side, rng))
+			soldiers.append(UnitFactory.make_any(r["type"], side, rng))
 		plan.append({"count": n, "centre": r["centre"]})
 	return {"soldiers": soldiers, "plan": plan}
 
@@ -211,5 +224,5 @@ static func regiment_at(p: Vector2, placed: Array) -> int:
 static func cost_of(placed: Array) -> int:
 	var c := 0
 	for o in placed:
-		c += int(UNITS[o["type"]]["cost"])
+		c += int(unit(o["type"])["cost"])
 	return c
