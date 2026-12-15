@@ -43,7 +43,8 @@ var _turn := 0.0
 var _slowmo_until := 0
 var _flash := {}                        # FighterModel -> seconds of red flash left
 var severs_rolled := 0                  # for the tests: severed parts in the fight log...
-var severs_cut := 0                     # ...and how many were really cut in 3D
+var severs_cut := 0                     # ...and how many were acted out in 3D (cut live or at the joint)
+var cuts: CutQueue                      # Dominika's cutting rules (which cuts are made live)
 
 var log_label: RichTextLabel
 var clock_label: Label
@@ -65,6 +66,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	randomize()
 	seed_value = randi() % 100000
+	if not BodyProfile.back_data.is_empty():
+		# Back from the health cards: the same fight again.
+		seed_value = int(BodyProfile.back_data["seed"])
+		picks = BodyProfile.back_data["picks"].duplicate()
+		BodyProfile.back_data = {}
 	view = RetroView.new()
 	add_child(view)
 	world = Node3D.new()
@@ -77,6 +83,7 @@ func _ready() -> void:
 	slicer = SliceWorld.new()
 	world.add_child(slicer)
 	slicer.cut_made.connect(effects.on_cut)
+	cuts = CutQueue.new(slicer)
 	cam = OrbitCamera.new()
 	world.add_child(cam)
 	cam.distance = 3.9
@@ -157,6 +164,7 @@ func _clear() -> void:
 	models.clear()
 	soldiers.clear()
 	slicer.clear_chunks()
+	cuts = CutQueue.new(slicer)
 	effects.clear()
 	events.clear()
 	times.clear()
@@ -185,7 +193,7 @@ func _snap(s: Soldier) -> Dictionary:
 		lost.append(BodyData.part(pid)["name"])
 	return {"blood": s.blood / s.max_blood, "pain": clampf(s.pain / s.pain_limit(), 0.0, 1.0),
 			"alive": s.alive, "conscious": s.conscious, "prone": s.prone, "lost": lost,
-			"text": s.state_text()}
+			"text": s.state_text(), "caps": BodyFunctions.combat_caps(s.body)}
 
 
 ## Spreads blows in the same half-second apart a little, so both can be seen.
@@ -232,6 +240,9 @@ func _process(delta: float) -> void:
 	while ev_index < events.size() and times[ev_index] <= t:
 		_land(events[ev_index])
 		ev_index += 1
+	cuts.cam = cam
+	cuts.process()
+	severs_cut = int(cuts.stats["sever_cut"]) + int(cuts.stats["sever_variant"])
 	for m in models:
 		m.update(t, step)
 		var fl: float = _flash.get(m, 0.0)
@@ -350,14 +361,22 @@ func _hit(ev: CombatEvent, def: FighterModel, dir: Vector3) -> void:
 		effects.blood_burst(pos, dir + Vector3.UP * 0.35, amount)
 	def.flinch(_area(ev.part), 1.0 if bleeding else 0.6)
 	_flash[def] = 0.12
+	# What the blow leaves for good comes from the soldier's injury record.
+	var rec := ev.defender.injuries
+	for mk in rec.marks:
+		if int(mk["event"]) == ev.id:
+			def.add_mark(mk)
+	if ev.lost != "":
+		def.lose_small(ev.lost, slicer)
 	if ev.severed != "":
 		severs_rolled += 1
-		var swing := dir + (Vector3.DOWN * 0.5 if str(ev.attack.get("type", "")) == "edge" else Vector3.ZERO)
-		if def.sever(ev.severed, ev.cut, swing.normalized(), slicer):
-			severs_cut += 1
-			if not paused:
-				Engine.time_scale = 0.3
-				_slowmo_until = Time.get_ticks_msec() + 1100
+		cuts.sever(def, ev.severed, rec, ev.id)
+		if not paused:
+			Engine.time_scale = 0.3
+			_slowmo_until = Time.get_ticks_msec() + 1100
+	if not snaps.is_empty():
+		var k := 0 if ev.defender == soldiers[0] else 1
+		def.set_hurt(snaps[clampi(ev.tick, 0, snaps.size() - 1)][k]["caps"])
 
 
 func _area(part_id: String) -> String:
@@ -389,6 +408,20 @@ func _land_status(ev: CombatEvent) -> void:
 				m.set_stance("guard_fists")
 		"drops_shield":
 			m.drop("shield", slicer)
+		"weapon_breaks":
+			# The blade snaps or the haft breaks: one cut through that part.
+			var role: String = ev.gear_notes[0]["role"] if not ev.gear_notes.is_empty() else "edge"
+			cuts.break_gear(m, "weapon", role, 0.35 + 0.1 * float(ev.tick % 4), ev.defender.injuries, ev.id)
+			if not m.is_lying() and m.stance != "prone":
+				m.set_stance("guard_fists")
+		"shield_breaks":
+			var role: String = ev.gear_notes[0]["role"] if not ev.gear_notes.is_empty() else "board"
+			if role == "board":
+				cuts.break_gear(m, "shield", role, 0.5, ev.defender.injuries, ev.id)
+			else:
+				m.drop("shield", slicer)
+		"armour_falls":
+			m.drop_armour(ev.detail, slicer)
 
 
 func _show_result() -> void:
@@ -524,7 +557,7 @@ func _build_ui() -> void:
 	for v in [0.5, 1.0, 2.0, 4.0]:
 		var b := _button(prow, "x" + _speed_text(v), func() -> void: speed = v)
 		speed_buttons.append(b)
-	_button(prow, "Pixels", func() -> void: view.pixel_size = 1 + view.pixel_size % 4)
+	_button(prow, "Pixels", func() -> void: view.cycle_pixels())
 	var hint := Label.new()
 	hint.text = "Right-drag: camera   Wheel: zoom   Space: pause"
 	hint.add_theme_color_override("font_color", DIM)
@@ -553,6 +586,8 @@ func _build_ui() -> void:
 	_button(brow2, "Next fight", func() -> void:
 		seed_value = randi() % 100000
 		start_duel())
+	_button(brow2, "Health cards", open_health_cards).tooltip_text = \
+			"Both fighters' character sheets: every wound on their bodies, and what they can still do."
 	_button(brow2, "Close", func() -> void: banner.visible = false)
 
 
@@ -601,6 +636,16 @@ func _button(parent: Control, text: String, action: Callable) -> Button:
 func toggle_pause() -> void:
 	paused = not paused
 	pause_button.text = "Play" if paused else "Pause"
+
+
+## Opens the character sheet with both fighters as the fight left them. Back
+## comes here again, to the same fight.
+func open_health_cards() -> void:
+	Engine.time_scale = 1.0
+	BodyProfile.to_show = [BodyProfile.from_soldier(soldiers[0]), BodyProfile.from_soldier(soldiers[1])]
+	BodyProfile.back_to = "res://scenes/duel.tscn"
+	BodyProfile.back_data = {"seed": seed_value, "picks": picks.duplicate()}
+	get_tree().change_scene_to_file("res://scenes/character_sheet.tscn")
 
 
 func _to_menu() -> void:

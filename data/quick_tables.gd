@@ -57,57 +57,57 @@ static func row_for(attack_type: String, margin: float) -> Array:
 #   artery_chance is how often a wound of that kind has it.
 # ============================================================================
 
-# Measured from 40435 blows that landed in 5000 detailed duels.
+# Measured from 39829 blows that landed in 5000 detailed duels.
 const TABLES := {
-	"edge": [   # 12021 blows
+	"edge": [   # 12020 blows
 		# min margin, nothing, light, serious, maimed, down, killed
-		[-999.0, 47.1, 35.2, 16.0, 1.7, 0.0, 0.1],
-		[5.5, 16.0, 56.0, 25.9, 2.0, 0.0, 0.1],
-		[11.5, 6.2, 47.9, 40.0, 5.5, 0.0, 0.4],
-		[18.0, 1.5, 24.6, 67.2, 6.2, 0.0, 0.5],
-		[23.0, 0.2, 7.6, 81.1, 10.0, 0.0, 1.1],
-		[29.0, 0.1, 3.0, 72.2, 18.9, 0.0, 5.8],
-		[39.0, 0.0, 0.2, 45.4, 39.6, 0.0, 14.8],
+		[-999.0, 48.6, 28.2, 21.0, 1.9, 0.0, 0.3],
+		[5.0, 16.9, 47.4, 33.4, 1.6, 0.0, 0.6],
+		[11.0, 6.5, 38.9, 49.7, 3.8, 0.0, 1.0],
+		[18.0, 1.6, 18.9, 72.8, 5.6, 0.0, 1.0],
+		[23.0, 0.2, 6.0, 82.5, 9.9, 0.0, 1.5],
+		[29.0, 0.2, 1.6, 76.8, 17.2, 0.0, 4.2],
+		[39.0, 0.0, 0.1, 51.2, 39.2, 0.0, 9.5],
 	],
-	"pierce": [   # 14976 blows
+	"pierce": [   # 14568 blows
 		# min margin, nothing, light, serious, maimed, down, killed
-		[-999.0, 59.4, 30.7, 9.9, 0.0, 0.0, 0.0],
-		[1.0, 22.3, 35.6, 41.8, 0.0, 0.0, 0.2],
-		[10.5, 4.8, 20.3, 74.8, 0.0, 0.0, 0.1],
-		[14.5, 0.9, 7.6, 91.5, 0.0, 0.0, 0.0],
-		[18.0, 0.5, 3.6, 95.6, 0.0, 0.0, 0.3],
-		[22.0, 0.0, 1.3, 96.3, 0.0, 0.0, 2.4],
-		[27.5, 0.0, 0.1, 90.8, 0.0, 0.0, 9.2],
+		[-999.0, 61.5, 25.0, 13.5, 0.0, 0.0, 0.0],
+		[-0.5, 22.5, 37.3, 39.6, 0.0, 0.0, 0.5],
+		[10.0, 5.4, 20.3, 73.2, 0.0, 0.0, 1.1],
+		[14.5, 1.4, 7.4, 90.5, 0.0, 0.0, 0.6],
+		[17.5, 0.6, 2.7, 95.8, 0.0, 0.0, 1.0],
+		[21.5, 0.2, 0.8, 97.0, 0.0, 0.0, 2.0],
+		[28.0, 0.0, 0.1, 93.9, 0.0, 0.0, 6.0],
 	],
-	"blunt": [   # 13438 blows
+	"blunt": [   # 13241 blows
 		# min margin, nothing, light, serious, maimed, down, killed
-		[-999.0, 56.3, 43.7, 0.0, 0.0, 0.0, 0.0],
-		[5.5, 18.0, 82.0, 0.0, 0.0, 0.0, 0.0],
-		[7.5, 1.0, 98.7, 0.3, 0.0, 0.0, 0.0],
-		[11.0, 0.0, 95.6, 4.4, 0.0, 0.0, 0.0],
-		[23.5, 0.0, 56.6, 41.8, 0.0, 0.9, 0.6],
-		[32.0, 0.0, 34.3, 61.1, 0.0, 2.4, 2.1],
-		[38.5, 0.0, 17.7, 75.2, 0.0, 3.2, 4.0],
+		[-999.0, 60.0, 38.5, 1.5, 0.0, 0.0, 0.0],
+		[5.5, 17.5, 79.3, 3.2, 0.0, 0.0, 0.0],
+		[7.5, 1.3, 94.4, 4.0, 0.0, 0.3, 0.0],
+		[11.0, 0.0, 88.0, 11.6, 0.0, 0.3, 0.0],
+		[22.0, 0.0, 45.0, 53.0, 0.0, 1.6, 0.4],
+		[32.0, 0.0, 26.0, 70.4, 0.0, 2.2, 1.4],
+		[38.5, 0.0, 15.0, 80.8, 0.0, 2.6, 1.6],
 	],
 }
 
 const WOUNDS := {
 	"edge": {
-		"light": {"pain": 6.7, "bleed": 0.13, "artery_chance": 0.00, "artery": 0.00},
-		"serious": {"pain": 25.9, "bleed": 0.27, "artery_chance": 0.31, "artery": 1.10},
-		"maimed": {"pain": 43.0, "bleed": 0.30, "artery_chance": 1.00, "artery": 2.17},
+		"light": {"pain": 5.3, "bleed": 0.13, "artery_chance": 0.00, "artery": 0.00},
+		"serious": {"pain": 26.7, "bleed": 0.43, "artery_chance": 0.30, "artery": 0.88},
+		"maimed": {"pain": 40.3, "bleed": 0.40, "artery_chance": 1.00, "artery": 2.08},
 		"down": {"pain": 0.0, "bleed": 0.00, "artery_chance": 0.00, "artery": 0.00},
 	},
 	"pierce": {
-		"light": {"pain": 6.0, "bleed": 0.12, "artery_chance": 0.00, "artery": 0.00},
-		"serious": {"pain": 26.0, "bleed": 0.27, "artery_chance": 0.27, "artery": 1.21},
+		"light": {"pain": 4.9, "bleed": 0.12, "artery_chance": 0.00, "artery": 0.00},
+		"serious": {"pain": 26.9, "bleed": 0.43, "artery_chance": 0.22, "artery": 1.15},
 		"maimed": {"pain": 0.0, "bleed": 0.00, "artery_chance": 0.00, "artery": 0.00},
 		"down": {"pain": 0.0, "bleed": 0.00, "artery_chance": 0.00, "artery": 0.00},
 	},
 	"blunt": {
-		"light": {"pain": 3.9, "bleed": 0.00, "artery_chance": 0.00, "artery": 0.00},
-		"serious": {"pain": 16.9, "bleed": 0.00, "artery_chance": 0.00, "artery": 0.00},
+		"light": {"pain": 4.1, "bleed": 0.00, "artery_chance": 0.00, "artery": 0.00},
+		"serious": {"pain": 18.7, "bleed": 0.00, "artery_chance": 0.00, "artery": 0.00},
 		"maimed": {"pain": 0.0, "bleed": 0.00, "artery_chance": 0.00, "artery": 0.00},
-		"down": {"pain": 13.0, "bleed": 0.00, "artery_chance": 0.00, "artery": 0.00},
+		"down": {"pain": 15.8, "bleed": 0.00, "artery_chance": 0.00, "artery": 0.00},
 	},
 }

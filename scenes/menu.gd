@@ -81,12 +81,35 @@ func _build_ui() -> void:
 			"res://scenes/blade.tscn")
 	_button(box, "Combat simulator (text)", "The Step 1 fight-log simulator: duels, skirmishes, big battles.",
 			"res://ui/main.tscn")
+	var last := HBoxContainer.new()
+	last.add_theme_constant_override("separation", 8)
+	box.add_child(last)
+	var sheet := Button.new()
+	sheet.text = "Character sheet"
+	sheet.tooltip_text = "A person's card: their whole body, every wound, and what they can still do. Try cutting off a finger."
+	sheet.custom_minimum_size = Vector2(156, 36)
+	sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sheet.focus_mode = Control.FOCUS_NONE
+	sheet.pressed.connect(func() -> void:
+		BodyProfile.to_show = []
+		BodyProfile.back_to = ""
+		get_tree().change_scene_to_file("res://scenes/character_sheet.tscn"))
+	last.add_child(sheet)
+	var options := Button.new()
+	options.text = "Options"
+	options.tooltip_text = "Screen size, full screen, pixel size and the turning camera."
+	options.custom_minimum_size = Vector2(100, 36)
+	options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	options.focus_mode = Control.FOCUS_NONE
+	options.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/options.tscn"))
+	last.add_child(options)
 	var quit := Button.new()
 	quit.text = "Quit"
-	quit.custom_minimum_size = Vector2(320, 36)
+	quit.custom_minimum_size = Vector2(100, 36)
+	quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quit.focus_mode = Control.FOCUS_NONE
 	quit.pressed.connect(func() -> void: get_tree().quit())
-	box.add_child(quit)
+	last.add_child(quit)
 	# The concept art in the corner.
 	var frame := PanelContainer.new()
 	frame.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)

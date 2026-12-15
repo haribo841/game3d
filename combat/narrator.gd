@@ -6,7 +6,7 @@ extends RefCounted
 const COLORS := {
 	"red": "#ef6a50", "blue": "#62a8ec", "text": "#dccfb4", "dim": "#8a8072",
 	"sever": "#ff4433", "death": "#f2c14e", "status": "#d0a46a", "note": "#9fb38a",
-	"time": "#6f665a", "slice": "#7f8fa6",
+	"time": "#6f665a", "slice": "#7f8fa6", "gear": "#a9b4bf",
 }
 
 
@@ -15,6 +15,8 @@ static func line(ev: CombatEvent, bb: bool) -> String:
 	match ev.kind:
 		CombatEvent.Kind.ATTACK:
 			body = _attack(ev, bb)
+			if body != "" and ev.detailed and not ev.gear_notes.is_empty():
+				body += " " + _gear_notes(ev.gear_notes, bb)
 		CombatEvent.Kind.STATUS:
 			body = _status(ev, bb)
 		CombatEvent.Kind.NOTE:
@@ -76,7 +78,10 @@ static func _attack(ev: CombatEvent, bb: bool) -> String:
 		"dodge":
 			return color("%s dodges %s's %s." % [d, a, noun], "dim", bb)
 
-	var text := "%s %s %s in the %s" % [a, verb, d, BodyData.part(ev.part)["name"]]
+	var where: String = BodyData.part(ev.part)["name"]
+	if ev.body_part != "" and ev.defender != null:
+		where = ev.defender.body.anatomy().part(ev.body_part)["name"]
+	var text := "%s %s %s in the %s" % [a, verb, d, where]
 	var with_text := _with(ev)
 	if with_text != "":
 		text += " with " + with_text
@@ -126,6 +131,11 @@ static func _attack(ev: CombatEvent, bb: bool) -> String:
 
 	if ev.artery:
 		text += " " + color("Blood sprays from an opened artery!", "sever", bb)
+	if ev.lost != "" and ev.defender != null:
+		var lost_text := "The %s is cut off!" % ev.defender.body.anatomy().part(ev.lost)["name"]
+		if bb:
+			lost_text = "[b]" + lost_text + "[/b]"
+		text += " " + color(lost_text, "sever", bb)
 	if ev.severed != "":
 		var t: String = BodyData.part(ev.severed)["template"]
 		var sever_text := ""
@@ -200,6 +210,12 @@ static func _layer_verb(result: String, body_type: String) -> String:
 			return "shattering"
 		"nick":
 			return "nicking"
+		"tear":
+			return "tearing"
+		"crush":
+			return "crushing"
+		"knock_out":
+			return "knocking out"
 	return result
 
 
@@ -217,14 +233,14 @@ static func _organ_pair(ev: CombatEvent) -> Array:
 
 
 static func _is_serious(ev: CombatEvent) -> bool:
-	if ev.severed != "" or ev.artery or ev.killed:
+	if ev.severed != "" or ev.lost != "" or ev.artery or ev.killed:
 		return true
 	if ev.organ_result in ["pierce", "cut", "destroy"]:
 		return true
 	for l in ev.layers:
-		if l["result"] in ["fracture", "shatter"]:
+		if l["result"] in ["fracture", "shatter", "crush", "knock_out", "tear"]:
 			return true
-		if l["result"] == "through" and l["tissue"] in ["muscle", "bone"]:
+		if l["result"] == "through" and l["tissue"] in ["muscle", "bone", "tendon", "ligament", "cord"]:
 			return true
 	return false
 
@@ -270,7 +286,39 @@ static func _status(ev: CombatEvent, bb: bool) -> String:
 			return color("%s%s comes to." % [tag, d], "status", bb)
 		"dies":
 			return color(tag + death_text(d, ev.detail), "death", bb)
+		"weapon_breaks", "shield_breaks", "armour_falls", "armour_torn":
+			if ev.gear_notes.is_empty():
+				return ""
+			var t := tag + gear_sentence(ev.gear_notes[0], bb)
+			match ev.status:
+				"weapon_breaks":
+					t += "! The weapon is useless."
+				"shield_breaks":
+					t += "! The shield is lost."
+				"armour_falls":
+					t += " and the %s falls off!" % ArmorData.ARMOR[ev.detail]["name"]
+				_:
+					t += "."
+			return color(t, "gear", bb) if not bb else "[b]" + color(t, "gear", bb) + "[/b]"
 	return ""
+
+
+## "Bran's steel breastplate is dented at the chest", "The straps of Bran's
+## steel breastplate snap" (no full stop).
+static func gear_sentence(n: Dictionary, bb: bool) -> String:
+	var owner := "%s's %s" % [who(n["who"], bb), n["item"]]
+	var t := ("The %s of %s" % [n["label"], owner]) if n["label"] != "" else owner
+	t += " " + str(n["word"])
+	if n["where"] != "":
+		t += " at the " + str(n["where"])
+	return t
+
+
+static func _gear_notes(notes: Array, bb: bool) -> String:
+	var bits: Array[String] = []
+	for n in notes:
+		bits.append(gear_sentence(n, bb) + ".")
+	return color(" ".join(bits), "gear", bb)
 
 
 static func death_text(d: String, cause: String) -> String:

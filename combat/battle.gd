@@ -30,9 +30,12 @@ func _init(army_a: Array, army_b: Array, seed_value: int) -> void:
 	rng.seed = seed_value
 	armies = [army_a, army_b]
 	resolver = CombatResolver.new(rng)
+	# Big battles don't write every wound in each body's history (too many).
+	var keep := army_a.size() + army_b.size() <= CombatResolver.HISTORY_MAX_SOLDIERS
 	for army in armies:
 		for s in army:
 			s.next_action_tick = _first_strike_delay(s)
+			s.body.keeps_history = keep
 
 
 func run() -> void:
@@ -195,6 +198,8 @@ func _finishing_blow_pending() -> bool:
 func _recovery(s: Soldier) -> int:
 	var wd: Dictionary = s.weapon_def() if s.can_use_weapon() else WeaponData.FISTS
 	var r := float(wd["speed"]) * (1.25 - 0.25 * s.agility)
+	if s.can_use_weapon():
+		r *= sqrt(Gear.load_factor("weapon", s.weapon))   # a heavier metal is a little slower
 	if s.prone:
 		r += 1.0
 	return maxi(1, int(round(r + rng.randf_range(-0.5, 0.5))))

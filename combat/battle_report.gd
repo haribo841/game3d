@@ -25,8 +25,12 @@ static func log_text(battle: Battle, bb: bool) -> String:
 static func aftermath(soldiers: Array, bb: bool) -> String:
 	var lines: Array[String] = []
 	for s in soldiers:
-		lines.append("%s (%s %s): %s. %s." % [Narrator.who(s, bb), s.side_name(), s.unit_name,
-				Narrator.cap(s.state_text()), Narrator.cap(s.injury_text())])
+		var line := "%s (%s %s): %s. %s." % [Narrator.who(s, bb), s.side_name(), s.unit_name,
+				Narrator.cap(s.state_text()), Narrator.cap(s.injury_text())]
+		var worn: String = s.wear_text()
+		if worn != "":
+			line += " Gear: %s." % worn
+		lines.append(line)
 	return "\n".join(lines)
 
 

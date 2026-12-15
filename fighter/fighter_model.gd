@@ -5,10 +5,15 @@ extends Node3D
 ## Poses are animated in code (see Poses).
 ##
 ## Faces -Z. Body part names are the same as in BodyData ("left_upper_arm").
+##
+## Levels of detail (lod): 0 close up (568 triangles of body: fingers, eyes,
+## ears, nose and jaw are solids of their own, armour plates and helmets are
+## solids on top), 1 middle distance (288, simpler solids), 2 far (the 16
+## boxes, 192), 3 very far (6 boxes, 72; built in the pose it starts in and
+## not animated: only for the crowd and for pictures). Shapes: BodyModels,
+## ArmourModels, WeaponModels.
 
 const SHADER := preload("res://fighter/fighter.gdshader")
-const ALBEDO := preload("res://art/textures/fighter_albedo.png")
-const MASK := preload("res://art/textures/fighter_mask.png")
 
 ## Skeleton: [joint, parent joint, offset from the parent] (metres, average build).
 const JOINTS := [
@@ -73,6 +78,7 @@ const FALL_RATE := 5.0      # how fast a body drops into a lying pose
 const POSE_RATE := 10.0     # how fast it settles into a new stance
 
 var look: Dictionary
+var lod := 0                # level of detail, see above
 var side := 0
 var dummy := false          # blade mode: nobody rolls dice, it just falls when it loses its feet
 var joints := {}            # joint name -> Node3D
@@ -96,45 +102,137 @@ var _cur := {}              # joint -> Quaternion (what is shown now)
 var _cur_pos := {"hips_pos": Vector3.ZERO, "body_pos": Vector3.ZERO}
 var _bulk := 1.0
 var _height := 1.0
+var _shape := {}            # body proportions (see FighterLook.shape_of); missing = 1.0
 var _piece_vel := {}        # SlicePiece -> Vector3
 var slicer: SliceWorld = null   # set by the scene; dummies use it to topple over
 var _start_volume := 0.0
 var _topple_at := -1.0
 
 
-## Builds the fighter for a soldier (gear, colours and build come from him).
-func build(s: Soldier) -> void:
+## Builds the fighter for a soldier (gear, colours and build come from him),
+## at a level of detail (0 = close up, the default).
+func build(s: Soldier, level := 0) -> void:
+	lod = level
 	look = FighterLook.make(s)
 	side = s.side
 	weapon_id = look["weapon"]
 	two_handed_weapon = weapon_id != "" and WeaponData.WEAPONS[weapon_id]["two_handed"]
-	_bulk = look["bulk"]
+	_shape = look.get("shape", {})
+	_bulk = 1.0 if look.has("shape") else float(look["bulk"])
 	_height = look["height"]
 	_make_materials()
 	_make_skeleton()
-	_make_body()
-	_make_gear()
 	stance = Poses.guard_for(weapon_id, two_handed_weapon)
+	if lod >= 3:
+		_snap_to_pose()
+		_make_far_body()
+	else:
+		_make_body()
+		for piece in s.armor:
+			add_armour(piece["id"])
+	_make_gear()
 	_start_volume = _volume(pieces)
 	_snap_to_pose()
+
+
+static var _warm := false
+
+## Builds a few close-up fighters once and throws them away, so the shapes'
+## faces are known (ShapeKit caches them) before a battle needs the first
+## one: later builds take a third of the time. Call while a scene loads.
+static func warm_up() -> void:
+	if _warm:
+		return
+	_warm = true
+	var gear := [["great_helm", "breastplate", "vambraces", "gauntlets", "greaves", "boots"],
+			["helm", "leather_bracers"], ["leather_cap"]]
+	for k in gear.size():
+		for lod in 2:
+			var s := Soldier.new()
+			s.name = "Warm"
+			s.id = 3 + k
+			s.weapon = {"id": "sword", "material": "iron"}
+			for a in gear[k]:
+				s.armor.append({"id": a, "material": "iron"})
+			for style in ["", "long", "beard"]:
+				var m := FighterModel.new()
+				m.lod = lod
+				m.look = FighterLook.make(s)
+				m.look["hair_style"] = style
+				m._height = m.look["height"]
+				m._shape = m.look.get("shape", {})
+				m._make_materials()
+				m._make_skeleton()
+				m._make_body()
+				for a in s.armor:
+					m.add_armour(a["id"])
+				m.free()
+				if lod == 1:
+					break
+
+
+## Triangles drawn now (tag: only pieces with that tag, e.g. "body").
+func triangles(tag_only := "") -> int:
+	var n := 0
+	for p in pieces:
+		if tag_only == "" or p.tag == tag_only:
+			n += p.mesh.get_faces().size() / 3 if p.mesh != null else 0
+	return n
 
 
 func _sc(v: Vector3) -> Vector3:
 	return Vector3(v.x * _bulk, v.y * _height, v.z * _bulk)
 
 
+## One body proportion (1.0 = average build).
+func _k(key: String) -> float:
+	return float(_shape.get(key, 1.0)) * _bulk
+
+
+## How a body part is stretched: [bottom (width, depth), top (width, depth)].
+func _part_scale(tmpl: String) -> Array:
+	match tmpl:
+		"lower_body":
+			# The hips are at least as wide as the tops of the legs.
+			var w := _k("waist")
+			return [Vector2(maxf(w, _k("legs")), w), Vector2(w, (w + _k("chest")) * 0.5)]
+		"upper_body":
+			return [Vector2(_k("waist"), (_k("waist") + _k("chest")) * 0.5), Vector2(_k("shoulders"), _k("chest"))]
+		"neck":
+			return [Vector2(_k("neck"), _k("neck")), Vector2(_k("neck"), _k("neck"))]
+		"upper_arm", "lower_arm":
+			return [Vector2(_k("arms"), _k("arms")), Vector2(_k("arms"), _k("arms"))]
+		"hand":
+			var h := lerpf(_bulk, _k("arms"), 0.4)
+			return [Vector2(h, h), Vector2(h, h)]
+		"upper_leg", "lower_leg":
+			return [Vector2(_k("legs"), _k("legs")), Vector2(_k("legs"), _k("legs"))]
+	return [Vector2(_bulk, _bulk), Vector2(_bulk, _bulk)]
+
+
+## Where a joint sits on its parent. Shoulders follow the width of the chest
+## and the thickness of the arms, hips the thickness of the legs.
+func _joint_pos(joint: String, v: Vector3) -> Vector3:
+	var p := _sc(v)
+	if joint.begins_with("shoulder_"):
+		p.x = signf(v.x) * (0.205 * _k("shoulders") + 0.03 * _k("arms"))
+	elif joint.begins_with("hip_"):
+		p.x = signf(v.x) * (0.012 + 0.078 * _k("legs"))
+	return p
+
+
 func _make_materials() -> void:
-	body_material = _material(look["tints"])
+	body_material = _material(look["tints"], lod)
 	var gear_tints: Dictionary = look["tints"].duplicate()
 	gear_tints["metal"] = FighterLook.METAL.get(look["weapon_metal"], FighterLook.METAL["iron"])
-	gear_material = _material(gear_tints)
+	gear_material = _material(gear_tints, lod)
 
 
-static func _material(tints: Dictionary) -> ShaderMaterial:
+## level: the level of detail drawn (textures: see AtlasTextures.apply).
+static func _material(tints: Dictionary, level := 0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
-	m.set_shader_parameter("albedo_tex", ALBEDO)
-	m.set_shader_parameter("mask_tex", MASK)
+	AtlasTextures.apply(m, level)
 	for g in tints:
 		m.set_shader_parameter("tint_" + g, tints[g])
 	return m
@@ -146,13 +244,223 @@ func _make_skeleton() -> void:
 		node.name = j[0]
 		var parent: Node3D = self if j[1] == "" else joints[j[1]]
 		parent.add_child(node)
-		node.position = _sc(j[2])
+		node.position = _joint_pos(j[0], j[2])
 		joints[j[0]] = node
 		rest[j[0]] = node.position
 		_cur[j[0]] = Quaternion.IDENTITY
 
 
 func _make_body() -> void:
+	if lod >= 2:
+		_link_parts(_make_boxes())
+		return
+	var made := {}
+	var style: String = look.get("hair_style", "")
+	for pid in BodyData.parts():
+		var tmpl: String = BodyData.part(pid)["template"]
+		var spec: Dictionary = PARTS[tmpl]
+		var sfx := _sfx_of(pid)
+		var joint: Node3D = joints[spec["joint"] + sfx]
+		var specs: Array = BodyModels.pieces(tmpl, lod, style).duplicate()
+		if tmpl == "head" and lod == 0:
+			for sub in ["eye", "ear"]:
+				for side_sfx in ["_r", "_l"]:
+					var e: Dictionary = BodyModels.pieces(sub, 0)[0].duplicate()
+					e["side"] = side_sfx
+					specs.append(e)
+		var main: SlicePiece = null
+		for e in specs:
+			var piece := _body_piece(e, tmpl, pid, sfx, joint)
+			if main == null:
+				main = piece
+			else:
+				var at := _shape_pt(tmpl, _mirror_if(e["link"], e.get("side", sfx)))
+				_link(piece, at, main)
+		if tmpl == "foot":
+			main.anchor = true
+			main.anchor_point = Vector3(0, -0.08 * _height, -0.06 * _height)
+		made[pid] = main
+	_link_parts(made)
+
+
+## One solid of a body part (LOD0 or LOD1), from BodyModels.
+func _body_piece(e: Dictionary, tmpl: String, pid: String, sfx: String, joint: Node3D) -> SlicePiece:
+	var mirror: String = e.get("side", sfx)
+	var pts := _shape_pts(tmpl, e["points"], mirror)
+	var sub: String = e["sub"]
+	var tiles: Dictionary
+	if e["tiles"] is String:
+		# Fingers show gauntlets; everything else shows what is under armour solids.
+		var which := "tiles" if (tmpl == "hand" and sub != "") else "tiles_under"
+		tiles = _side_tiles(look.get(which, look["tiles"])[tmpl], sfx)
+	else:
+		tiles = e["tiles"]
+	var ref = _head_ref() if e["ref"] == "head" else null
+	var data := ShapeKit.hull(pts, tiles, ref, e["bias"], "L%d:%s:%s:%s" % [lod, tmpl, sub, mirror])
+	if sub == "":
+		var axis: Array = PARTS[tmpl]["axis"]
+		ShapeKit.finish(data, PARTS[tmpl]["cap"], "flesh", true, _sc(axis[0]), _sc(axis[1]) - _sc(axis[0]))
+	elif sub in ["hair", "beard"]:
+		ShapeKit.finish(data, "cap_straw", "straw", false)
+	else:
+		ShapeKit.finish(data, "cap_limb", "flesh", false)
+	var piece := _add_piece(data, joint, pid, "body", body_material)
+	if sub in ["eye", "ear", "thumb"] or sub.begins_with("finger_"):
+		piece.sub_id = ("left_" if mirror == "_l" else "right_") + sub
+	else:
+		piece.sub_id = sub
+	return piece
+
+
+func _sfx_of(pid: String) -> String:
+	if pid.begins_with("left_"):
+		return "_l"
+	if pid.begins_with("right_"):
+		return "_r"
+	return ""
+
+
+static func _mirror_if(q: Vector3, sfx: String) -> Vector3:
+	return Vector3(-q.x, q.y, q.z) if sfx == "_l" else q
+
+
+## A point of a body part's shape (average build, joint space) stretched to
+## this soldier's build: widths follow _part_scale from the bottom of the part
+## to its top, heights follow his height.
+func _shape_pt(tmpl: String, p: Vector3) -> Vector3:
+	if tmpl == "foot":
+		return Vector3(p.x * _bulk, p.y * _height, p.z * _bulk)
+	var y: Array = PARTS[tmpl]["y"]
+	var t := clampf((p.y - float(y[0])) / (float(y[1]) - float(y[0])), 0.0, 1.0)
+	var ps := _part_scale(tmpl)
+	var f: Vector2 = (ps[0] as Vector2).lerp(ps[1], t)
+	return Vector3(p.x * f.x, p.y * _height, p.z * f.y)
+
+
+## _shape_pt for a whole list of points (mirrored for the left side), quicker.
+func _shape_pts(tmpl: String, points: PackedVector3Array, sfx: String) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	out.resize(points.size())
+	var mx := -1.0 if sfx == "_l" else 1.0
+	if tmpl == "foot":
+		for i in points.size():
+			var p := points[i]
+			out[i] = Vector3(p.x * mx * _bulk, p.y * _height, p.z * _bulk)
+		return out
+	var y: Array = PARTS[tmpl]["y"]
+	var y0 := float(y[0])
+	var span := float(y[1]) - y0
+	var ps := _part_scale(tmpl)
+	var a: Vector2 = ps[0]
+	var b: Vector2 = ps[1]
+	for i in points.size():
+		var p := points[i]
+		var f := a.lerp(b, clampf((p.y - y0) / span, 0.0, 1.0))
+		out[i] = Vector3(p.x * mx * f.x, p.y * _height, p.z * f.y)
+	return out
+
+
+## The head's texture boxes for this build (see BodyModels.HEAD_FRONT).
+func _head_ref() -> Dictionary:
+	var out := {}
+	for k in [["front", BodyModels.HEAD_FRONT], ["all", BodyModels.HEAD_ALL]]:
+		var box: AABB = k[1]
+		var a := _shape_pt("head", box.position)
+		var b := _shape_pt("head", box.end)
+		out[k[0]] = AABB(a, b - a)
+	return out
+
+
+## Texture boxes for a helmet solid: as wide as the head's, and as tall as
+## needed for the helmet's part of the head tile (the top `rows` of it) to
+## cover the solid from its top to its rim.
+func _helmet_ref(pts: PackedVector3Array, rows: float) -> Dictionary:
+	var y0 := INF
+	var y1 := -INF
+	for q in pts:
+		y0 = minf(y0, q.y)
+		y1 = maxf(y1, q.y)
+	var h := (y1 - y0) / maxf(rows, 0.05)
+	var out := _head_ref()
+	for k in out:
+		var b: AABB = out[k]
+		out[k] = AABB(Vector3(b.position.x, y1 - h, b.position.z), Vector3(b.size.x, h, b.size.z))
+	return out
+
+
+## LOD3: six boxes (head and neck, body, two arms, two legs), each running
+## between joints in the pose the fighter stands in now.
+func _make_far_body() -> void:
+	var specs := [
+		["head", "head", "neck", Rect2(-0.1, -0.12, 0.2, 0.23), -0.03, "head", Rect2(-0.1, -0.13, 0.2, 0.24), 0.25],
+		["upper_body", "upper_body", "hips", Rect2(-0.165, -0.1, 0.33, 0.2), -0.08, "spine", Rect2(-0.205, -0.115, 0.41, 0.23), 0.40],
+	]
+	for s in ["right", "left"]:
+		var j := "_r" if s == "right" else "_l"
+		specs.append([s + "_lower_arm", "upper_arm", "shoulder" + j, Rect2(-0.055, -0.058, 0.11, 0.116), 0.04,
+				"wrist" + j, Rect2(-0.04, -0.036, 0.08, 0.072), -0.095])
+		specs.append([s + "_lower_leg", "upper_leg", "hip" + j, Rect2(-0.078, -0.085, 0.156, 0.17), 0.05,
+				"ankle" + j, Rect2(-0.05, -0.19, 0.1, 0.25), -0.08])
+	var made := {}
+	for e in specs:
+		var pts := PackedVector3Array()
+		var xa := _to_root(joints[e[2]])
+		var xb := _to_root(joints[e[5]])
+		for q in ShapeKit.box_points(e[3], e[3], e[4], e[4]).slice(0, 4):
+			pts.append(xa * _sc(q))
+		for q in ShapeKit.box_points(e[6], e[6], e[7], e[7]).slice(0, 4):
+			pts.append(xb * _sc(q))
+		var tiles: Dictionary = _side_tiles(look["tiles"][e[1]], "_l" if (e[0] as String).begins_with("left") else "")
+		var data := ShapeKit.hull(pts, tiles, null, {"front": 1.2} if e[0] == "head" else {})
+		var a := xa * _sc(Vector3(0, e[4], 0))
+		var b := xb * _sc(Vector3(0, e[7], 0))
+		ShapeKit.finish(data, "cap_limb", "flesh", true, a, b - a)
+		made[e[0]] = _add_piece(data, self, e[0], "body", body_material)
+	for pid in made:
+		if pid != "upper_body":
+			var c: Vector3 = (made[pid] as SlicePiece).data.center()
+			var to_body: Vector3 = made["upper_body"].data.center()
+			_link(made[pid], c.lerp(to_body, 0.15), made["upper_body"])
+
+
+## Adds the solids of one piece of armour (LOD0 and LOD1 only; further away
+## armour is only a texture). Returns the pieces made.
+func add_armour(armor_id: String) -> Array[SlicePiece]:
+	var out: Array[SlicePiece] = []
+	if lod >= 2 or not ArmourModels.has_geometry(armor_id):
+		return out
+	var list: Array = ArmourModels.pieces(armor_id, lod)
+	for k in list.size():
+		var e: Dictionary = list[k]
+		var tmpl: String = e["tmpl"]
+		var sides := ["_r", "_l"] if ArmourModels._paired(tmpl) else [""]
+		for sfx in sides:
+			var pid := tmpl if sfx == "" else ("right_" if sfx == "_r" else "left_") + tmpl
+			var body := _attached(pid)
+			if body == null:
+				continue
+			var pts := _shape_pts(tmpl, e["points"], sfx)
+			var tiles: Dictionary
+			var ref = null
+			if e["tiles"] is String:
+				tiles = look.get("helmet_tiles", look["tiles"]["head"])
+				var style: String = ArmourModels.HELMET_STYLE.get(armor_id, "great")
+				ref = _helmet_ref(pts, ArmourModels.HELMET_ROWS.get(style, 1.0))
+			else:
+				tiles = _side_tiles(e["tiles"], sfx)
+			var data := ShapeKit.hull(pts, tiles, ref, {}, "A%d:%s:%d:%s" % [lod, armor_id, k, sfx])
+			ShapeKit.finish(data, "cap_" + str(e["kind"]) if e["kind"] in ["metal", "leather"] else "cap_wood",
+					e["kind"], false)
+			var piece := _add_piece(data, joints[PARTS[tmpl]["joint"] + sfx], pid, "armor", body_material)
+			piece.gear_id = armor_id
+			for at in e["links"]:
+				_link(piece, _shape_pt(tmpl, _mirror_if(at, sfx)), body)
+			out.append(piece)
+	return out
+
+
+## LOD2: one tapered box per body part (the old Step 2 body, 192 triangles).
+func _make_boxes() -> Dictionary:
 	var made := {}
 	for pid in BodyData.parts():
 		var info: Dictionary = BodyData.part(pid)
@@ -172,8 +480,9 @@ func _make_body() -> void:
 		else:
 			var y: Array = spec["y"]
 			var z := float(spec.get("z", 0.0)) * _bulk
-			var bh: Vector2 = spec["bottom"] * _bulk
-			var th: Vector2 = spec["top"] * _bulk
+			var ps := _part_scale(tmpl)
+			var bh: Vector2 = spec["bottom"] * (ps[0] as Vector2)
+			var th: Vector2 = spec["top"] * (ps[1] as Vector2)
 			data = ShapeKit.hexa(Rect2(-bh.x, z - bh.y, bh.x * 2, bh.y * 2),
 					Rect2(-th.x, z - th.y, th.x * 2, th.y * 2), y[0] * _height, y[1] * _height,
 					_side_tiles(tiles, sfx))
@@ -184,7 +493,11 @@ func _make_body() -> void:
 			piece.anchor = true
 			piece.anchor_point = Vector3(0, -0.08 * _height, -0.06 * _height)
 		made[pid] = piece
-	# Tie neighbours together.
+	return made
+
+
+## Ties each part's main piece to its neighbour's (made: part id -> piece).
+func _link_parts(made: Dictionary) -> void:
 	for pid in made:
 		var tmpl: String = BodyData.part(pid)["template"]
 		var spec: Dictionary = PARTS[tmpl]
@@ -194,7 +507,8 @@ func _make_body() -> void:
 		var other_id := other_tmpl
 		if not made.has(other_id):
 			other_id = pid.get_slice("_", 0) + "_" + other_tmpl
-		var link_local: Vector3 = _sc(spec["link"])
+		var ls: Vector2 = _part_scale(tmpl)[1]
+		var link_local: Vector3 = _sc(spec["link"]) * Vector3(ls.x / _bulk, 1.0, ls.y / _bulk)
 		if pid.begins_with("left_"):
 			link_local.x = -link_local.x
 		_link(made[pid], link_local, made[other_id])
@@ -212,7 +526,8 @@ func _side_tiles(tiles: Dictionary, sfx: String) -> Dictionary:
 
 
 func _make_gear() -> void:
-	var hand := _attached("right_hand")
+	# The weapon hangs from the right hand (in LOD3 from the whole right arm).
+	var hand := _attached("right_hand") if lod < 3 else _attached("right_lower_arm")
 	if weapon_id != "" and hand != null:
 		var grip := Node3D.new()
 		grip.name = "grip"
@@ -220,7 +535,7 @@ func _make_gear() -> void:
 		grip.position = Vector3(0, -0.05 * _height, 0)
 		joints["grip"] = grip
 		var made: Array[SlicePiece] = []
-		for entry in WeaponModels.build(weapon_id):
+		for entry in WeaponModels.build(weapon_id, lod):
 			var piece := _add_piece(entry[0], grip, "", "weapon", gear_material)
 			var link_to: int = entry[2]
 			if made.is_empty():
@@ -235,11 +550,17 @@ func _make_gear() -> void:
 		var mount := Node3D.new()
 		mount.name = "shield_mount"
 		joints["elbow_l"].add_child(mount)
-		mount.position = Vector3(-0.064 * _bulk, -0.13 * _height, 0)
+		mount.position = Vector3(-0.064 * _k("arms"), -0.13 * _height, 0)
 		joints["shield"] = mount
-		for entry in WeaponModels.build_shield(shield_id):
+		var made_s: Array[SlicePiece] = []
+		for entry in WeaponModels.build_shield(shield_id, lod):
 			var piece := _add_piece(entry[0], mount, "", "shield", body_material)
-			_link(piece, entry[1], arm_l)
+			if made_s.is_empty():
+				_link(piece, entry[1], arm_l)
+			else:
+				var link_to: int = entry[2]
+				_link(piece, entry[1], made_s[0] if link_to < 0 else made_s[link_to])
+			made_s.append(piece)
 
 
 func _add_piece(data: ConvexPiece, parent: Node3D, pid: String, tag: String, mat: Material) -> SlicePiece:
@@ -354,12 +675,12 @@ static func _volume(comp: Array) -> float:
 # ============================================================ body parts
 
 ## The piece of a body part that is still on the body (the biggest, if the
-## part was cut), or null.
+## part was cut), or null. Only the body itself counts, not armour on it.
 func _attached(part_id: String) -> SlicePiece:
 	var best: SlicePiece = null
 	var best_v := -1.0
 	for p in pieces:
-		if p.part_id == part_id:
+		if p.part_id == part_id and p.tag == "body" and p.sub_id == "":
 			var v := p.data.volume()
 			if v > best_v:
 				best_v = v
@@ -405,31 +726,62 @@ func has_shield() -> bool:
 	return false
 
 
-## Cuts a body part off, the way the dice said: `cut` = {"angle_deg", "position"}
-## from the combat rules, attack_dir = direction of the blow.
+## Cuts a body part off now, live (the far side falls off with physics),
+## where the combat rules said: `cut` = {"angle_deg", "position", "turn_deg"}
+## (see InjuryRecord.plane_of; the same plane a model rebuilt later uses).
+## attack_dir is no longer needed (the record's turn says how the plane
+## leans) and is kept so older callers still work. Scenes in a battle go
+## through CutQueue, which checks Dominika's cutting rules first.
 func sever(part_id: String, cut: Dictionary, attack_dir: Vector3, world: SliceWorld) -> bool:
-	var piece := _attached(part_id)
-	if piece == null:
+	var plan := plan_cut(part_id, cut)
+	if plan.has("why"):
 		return false
-	var tmpl: String = BodyData.part(part_id)["template"]
-	var axis: Array = PARTS[tmpl]["axis"]
-	var a := _sc(axis[0])
-	var b := _sc(axis[1])
-	var pos := clampf(float(cut.get("position", 0.5)), 0.12, 0.88)
-	var p_world := piece.to_global(a.lerp(b, pos))
-	var dir := (piece.global_basis * (b - a)).normalized()
-	var flat := attack_dir - dir * attack_dir.dot(dir)
-	if flat.length() < 0.05:
-		flat = piece.global_basis.x
-	var turn_axis := dir.cross(flat.normalized()).normalized()
-	var n := dir.rotated(turn_axis, deg_to_rad(float(cut.get("angle_deg", 0.0))))
-	var parent: String = BodyData.part(part_id)["parent"]
-	keep_hint = parent if parent != "" else "upper_body"
-	if tmpl == "lower_body":
-		keep_hint = "left_foot" if has_part("left_foot") else "right_foot"
-	var made := world.cut(Plane(n, n.dot(p_world)), [piece], 1.4)
-	keep_hint = ""
-	return made > 0
+	return do_cut(plan, world, 1.4)
+
+
+## A small part (a finger, an eye, an ear, the nose, the jaw) comes off, by
+## its anatomy id ("right_finger_index"): its own solid drops off the body,
+## and the place it hung from shows a ready-made stump (an empty socket for
+## an eye). Returns false if this model has no solid for it (LOD1 and further).
+func lose_small(anatomy_id: String, world: SliceWorld) -> bool:
+	var gone: Array[SlicePiece] = []
+	for p in pieces:
+		if p.sub_id == anatomy_id and p.sub_id != "":
+			gone.append(p)
+	if gone.is_empty():
+		return false
+	var kind := "socket" if anatomy_id.ends_with("eye") else "stump"
+	var size := 0.03
+	for k in STUMP_SIZE:
+		if anatomy_id.contains(k):
+			size = STUMP_SIZE[k]
+	for p in gone:
+		for l in p.links.duplicate():
+			var o: SlicePiece = l.other(p)
+			if is_instance_valid(o) and not gone.has(o) and o.tag == "body":
+				_stump_mark(o, l.point_on(o), kind, size)
+		p.unlink_all()
+	if world != null:
+		keep_hint = "upper_body"
+		world.settle(self, Plane(global_basis.x, global_basis.x.dot(global_position)), 0.5)
+		keep_hint = ""
+	else:
+		for p in gone:
+			remove_piece(p)
+			p.free()
+	return true
+
+
+## Takes away the solids of small parts the body has already lost (when a
+## model is made for someone who was hurt before; old losses from before the
+## battle are not in his InjuryRecord). keep: anatomy ids to leave for now
+## (their blow has not landed in the picture yet).
+func remove_lost_small(body: BodyProfile, keep := {}) -> void:
+	for p in pieces.duplicate():
+		if p.sub_id != "" and body.is_missing(p.sub_id) and not keep.has(p.sub_id):
+			p.unlink_all()
+			remove_piece(p)
+			p.queue_free()
 
 
 ## Lets go of the weapon or the shield: it falls to the ground.
@@ -446,6 +798,508 @@ func drop(tag: String, world: SliceWorld) -> void:
 		keep_hint = "upper_body"
 		world.settle(self, Plane(global_basis.z, 0.0), 0.6)
 		keep_hint = ""
+
+
+## One armour piece falls off (its straps broke): its solids let go of the body.
+func drop_armour(armor_id: String, world: SliceWorld) -> void:
+	var cut_any := false
+	for p in pieces.duplicate():
+		if p.tag != "armor" or p.gear_id != armor_id:
+			continue
+		for l in p.links.duplicate():
+			if l.other(p).tag == "body":
+				l.cut()
+				cut_any = true
+	if cut_any and world != null:
+		keep_hint = "upper_body"
+		world.settle(self, Plane(global_basis.z, 0.0), 0.4)
+		keep_hint = ""
+
+
+## Most triangles a piece may have to be cut when gear breaks (Dominika's
+## cutting rules: 64 per piece, at most two pieces per event; a break cuts one).
+const BREAK_MAX_TRIS := 64
+
+## A weapon or shield part breaks, as the dice said: one cut through the
+## solid that part is made of, `at` (0..1) along it, then the hand lets go of
+## what is left. role: "edge" (a blade), "haft" (the wood), "board" (a
+## shield); "head" (an axe or mace head, a spear point) tears off its haft
+## instead (a link lets go, no cut). Returns true if a cut was made (LOD0
+## only). Scenes in a battle go through CutQueue, which checks the rules first.
+func break_gear(tag: String, role: String, at: float, world: SliceWorld) -> bool:
+	var plan := plan_gear_cut(tag, role, at)
+	if not plan.has("why") and lod == 0 and world != null \
+			and _tris(plan["pieces"][0]) <= BREAK_MAX_TRIS and do_cut(plan, world, 0.8):
+		return true
+	gear_variant(tag, role, world)
+	return false
+
+
+## Where a weapon or shield part would be cut: {"tag", "role", "pieces":
+## [the solid], "plane" (in its own space)}, or {"why": reason}.
+func plan_gear_cut(tag: String, role: String, at: float) -> Dictionary:
+	if role == "head":
+		return {"why": "link"}
+	var want := "wood" if role in ["haft", "board", "grip"] else "metal"
+	var best: SlicePiece = null
+	var best_len := 0.0
+	for p in pieces:
+		if p.tag != tag or p.data == null or p.data.kind != want:
+			continue
+		var box: AABB = p.data.aabb()
+		var l := box.size.y if tag == "weapon" else maxf(box.size.x, box.size.y)
+		if l > best_len:
+			best_len = l
+			best = p
+	if best == null:
+		return {"why": "gone"}
+	var box: AABB = best.data.aabb()
+	var local_n := Vector3.UP if tag == "weapon" else Vector3(1, 0.35, 0).normalized()
+	var local_p := box.position + box.size * Vector3(0.5, clampf(at, 0.2, 0.8), 0.5)
+	return {"tag": tag, "role": role, "pieces": [best], "plane": Plane(local_n, local_n.dot(local_p))}
+
+
+## The ready-made way gear breaks (when it is not cut): a weapon's head
+## tears off its haft, then the hand lets go of everything.
+func gear_variant(tag: String, role: String, world: SliceWorld) -> void:
+	if role == "head":
+		for p in pieces:
+			if p.tag == tag and p.data.kind == "metal":
+				for l in p.links.duplicate():
+					var o: SlicePiece = l.other(p)
+					if o.tag == tag and o.data.kind == "wood":
+						l.cut()
+	if world != null:
+		drop(tag, world)
+	else:
+		_remove_where(func(p: SlicePiece) -> bool: return p.tag == tag)
+
+
+# ============================================================ injuries (stage 2)
+#
+# What a fighter shows of his wounds comes from his InjuryRecord, which the
+# combat rules write: marks on the solids, small parts gone with a ready-made
+# stump, limbs cut where the record's plane says (or off at the joint when a
+# live cut is not allowed), gear gone, an arm that hangs or a leg that limps.
+# See docs/INJURIES_3D.md.
+
+const MARK_SHADER := preload("res://fighter/marks.gdshader")
+const MARK_LIFT := 0.0025         # a mark floats this far above its face (metres)
+## How big the ready-made stump of a small part is (metres across).
+const STUMP_SIZE := {"finger": 0.022, "thumb": 0.026, "eye": 0.03, "ear": 0.034, "nose": 0.032, "jaw": 0.06}
+## A hurt arm hangs (degrees, right side; the left is mirrored)...
+const HANG := {"shoulder": Vector3(6, 0, 7), "elbow": Vector3(12, 0, 0), "wrist": Vector3(0, 0, 0)}
+## ...and a hurt leg is kept bent and spared.
+const LIMP := {"hip": Vector3(14, 0, 4), "knee": Vector3(-32, 0, 0), "ankle": Vector3(16, 0, 0)}
+
+static var _mark_mat: ShaderMaterial = null
+
+## How badly each limb works, 0 (fine) to 1 (hangs, or limps badly). See set_hurt.
+var hurt := {"arm_l": 0.0, "arm_r": 0.0, "leg_l": 0.0, "leg_r": 0.0}
+
+
+## The one material every mark uses (the small atlas, art/textures/wounds.png).
+static func mark_material() -> ShaderMaterial:
+	if _mark_mat == null:
+		_mark_mat = ShaderMaterial.new()
+		_mark_mat.shader = MARK_SHADER
+		_mark_mat.set_shader_parameter("wounds_tex", AtlasTextures.small())
+	return _mark_mat
+
+
+## The plane of a recorded cut, in the space of the part's joint (the space
+## its solids are in). See InjuryRecord.plane_of.
+func part_plane(part_id: String, cut: Dictionary) -> Plane:
+	var tmpl: String = BodyData.part(part_id)["template"]
+	var axis: Array = PARTS[tmpl]["axis"]
+	return InjuryRecord.plane_of(_sc(axis[0]), _sc(axis[1]), cut)
+
+
+## What cutting a body part where the record says would take: {"part",
+## "plane" (in the part's joint space), "pieces" (the part's own solid and
+## any armour solid on it the plane goes through), "share" (how thick the
+## thinner side is, 0..0.5 of the solid)}, or {"why": the reason it can't}.
+func plan_cut(part_id: String, cut: Dictionary) -> Dictionary:
+	if lod >= 3:
+		return {"why": "far"}
+	var piece := _attached(part_id)
+	if piece == null:
+		return {"why": "gone"}
+	var pl := part_plane(part_id, cut)
+	if not _crosses(piece, pl):
+		return {"why": "tangent"}
+	var list: Array = [piece]
+	for p in pieces:
+		if p.tag == "armor" and p.part_id == part_id and _crosses(p, pl):
+			list.append(p)
+	return {"part": part_id, "plane": pl, "pieces": list, "share": _share(piece, pl)}
+
+
+## Makes a planned cut now, live: whatever is no longer tied to the body
+## falls off with physics. Returns true if something came off.
+func do_cut(plan: Dictionary, world: SliceWorld, push := 1.4) -> bool:
+	var list: Array = plan["pieces"]
+	var first: SlicePiece = list[0]
+	if world == null or not first.is_inside_tree():
+		return false
+	var wp: Plane = first.global_transform * (plan["plane"] as Plane)
+	var before := world.detached
+	if plan.has("part"):
+		keep_hint = _keep_part(plan["part"])
+	var made := world.cut(wp, list, push)
+	keep_hint = ""
+	if plan.has("tag"):
+		drop(plan["tag"], world)
+		return made > 0
+	return made > 0 and world.detached > before
+
+
+## The ready-made way a limb comes off when it can't be cut live: it lets go
+## at its joint, and both ends show a stump. Returns false if it was gone.
+func off_at_joint(part_id: String, world: SliceWorld) -> bool:
+	var j := _unjoin(part_id)
+	if j.is_empty():
+		return false
+	if world != null:
+		var parent: SlicePiece = j[0]
+		var out: Vector3 = (j[2] as SlicePiece).to_global((j[2] as SlicePiece).data.center()) \
+				- parent.to_global(parent.data.center())
+		out = out.normalized() if out.length() > 0.001 else global_basis.z
+		var at: Vector3 = parent.to_global(j[1])
+		keep_hint = _keep_part(part_id)
+		world.settle(self, Plane(out, out.dot(at)), 0.8)
+		keep_hint = ""
+	else:
+		_prune(_keep_part(part_id))
+	return true
+
+
+## Shows everything the record says has already happened to this soldier,
+## for a model made after it happened (zoomed in again, or promoted from the
+## crowd). Nothing falls: what came off is simply not there, a cut limb ends
+## where the record's plane cut it, with the same cross-section. skip: ids of
+## events the scene has not acted out yet (their blows land later, live).
+func apply_record(rec: InjuryRecord, skip := {}) -> void:
+	if rec == null:
+		return
+	var areas: Array = rec.parts.keys()
+	areas.sort_custom(func(a, b) -> bool: return int(rec.parts[a]["event"]) < int(rec.parts[b]["event"]))
+	for area: String in areas:
+		var e: Dictionary = rec.parts[area]
+		if skip.has(int(e["event"])) or _attached(area) == null:
+			continue
+		var done := false
+		if e["state"] == "cut":
+			var plan := plan_cut(area, e)
+			if not plan.has("why"):
+				done = _cut_now(plan)
+		if not done:
+			_unjoin(area)
+		_prune(_keep_part(area))
+	for id: String in rec.small:
+		if not skip.has(int(rec.small[id]["event"])):
+			lose_small(id, null)
+	for key: String in rec.gear:
+		var g: Dictionary = rec.gear[key]
+		if skip.has(int(g["event"])):
+			continue
+		match g["state"]:
+			"dropped", "broken":
+				_remove_where(func(p: SlicePiece) -> bool: return p.tag == key)
+			"fell":
+				_remove_where(func(p: SlicePiece) -> bool: return p.tag == "armor" and p.gear_id == key)
+	for m: Dictionary in rec.marks:
+		if not skip.has(int(m["event"])):
+			add_mark(m)
+	after_settle()
+
+
+## Puts one mark from the record on the model: on the body part's own solid,
+## or on the armour solid `on` covering it. Returns the mark, or null if
+## there is nothing to put it on (the part is gone, LOD2 and further away).
+func add_mark(m: Dictionary) -> MeshInstance3D:
+	if lod >= 2:
+		return null
+	var area: String = m["area"]
+	var on: String = m.get("on", "")
+	var piece: SlicePiece = _attached(area) if on == "" else _armour_piece(area, on)
+	if piece == null:
+		return null
+	var tmpl: String = BodyData.part(area)["template"]
+	var axis: Array = PARTS[tmpl]["axis"]
+	var a := _sc(axis[0])
+	var b := _sc(axis[1])
+	var dir := (b - a).normalized()
+	# Round the part: 0 degrees is its front (the feet: their top).
+	var front := Vector3.FORWARD - dir * dir.dot(Vector3.FORWARD)
+	if front.length() < 0.1:
+		front = Vector3.UP - dir * dir.dot(Vector3.UP)
+	var out := front.normalized().rotated(dir, deg_to_rad(float(m["around"])))
+	return _put_mark(piece, a.lerp(b, float(m["t"])), out, dir, m["kind"], float(m["size"]),
+			int(m.get("event", 0)))
+
+
+## How many marks the model shows now (for the tests).
+func mark_count() -> int:
+	var n := 0
+	for p in pieces:
+		for c in p.get_children():
+			if c.has_meta("mark"):
+				n += 1
+	return n
+
+
+## How badly each limb works now, from BodyFunctions.combat_caps: an arm
+## that can hardly move hangs down (a cut-off one too), a leg that can't bear
+## weight is kept bent and spared. update() lays this over every pose.
+func set_hurt(caps: Dictionary) -> void:
+	for sd in [["l", "left"], ["r", "right"]]:
+		var mv := float(caps.get("arm_move:" + sd[1], 1.0))
+		hurt["arm_" + sd[0]] = clampf((0.6 - mv) / 0.35, 0.0, 1.0)
+		var leg := minf(float(caps.get("support:" + sd[1], 1.0)), float(caps.get("stride:" + sd[1], 1.0)))
+		hurt["leg_" + sd[0]] = clampf((0.85 - leg) / 0.45, 0.0, 1.0)
+
+
+func _hurt_pose(target: Dictionary) -> void:
+	if is_lying():
+		return
+	for s in ["l", "r"]:
+		var w: float = hurt["arm_" + s]
+		if w > 0.0:
+			for j in HANG:
+				_lean_to(target, j + "_" + s, HANG[j], s, w)
+		var wl: float = hurt["leg_" + s]
+		if wl > 0.0 and stance != "prone":
+			for j in LIMP:
+				_lean_to(target, j + "_" + s, LIMP[j], s, wl * 0.8)
+			target["hips_pos"] = target.get("hips_pos", Vector3.ZERO) + Vector3(0, -0.045, 0) * wl
+			# Lean over the good leg.
+			_add_rot(target, "spine", Vector3(4, 0, (-7.0 if s == "l" else 7.0) * wl))
+
+
+func _lean_to(target: Dictionary, j: String, deg: Vector3, s: String, w: float) -> void:
+	if s == "l":
+		deg = Vector3(deg.x, -deg.y, -deg.z)
+	var q := Quaternion.from_euler(deg * (PI / 180.0))
+	target[j] = (target.get(j, Quaternion.IDENTITY) as Quaternion).slerp(q, w)
+
+
+## Which part's group stays on the body when `part_id` comes off.
+func _keep_part(part_id: String) -> String:
+	if BodyData.part(part_id)["template"] == "lower_body":
+		return "left_foot" if has_part("left_foot") else "right_foot"
+	var parent: String = BodyData.part(part_id)["parent"]
+	return parent if parent != "" else "upper_body"
+
+
+## Cuts the planned pieces right away, with no physics (for apply_record).
+func _cut_now(plan: Dictionary) -> bool:
+	var pl: Plane = plan["plane"]
+	var made := 0
+	for p: SlicePiece in plan["pieces"]:
+		var halves := p.data.slice(pl.normal, pl.d)
+		if halves[0] == null or halves[1] == null:
+			continue
+		SliceWorld.split(p, halves[0], halves[1], pl.normal, pl.d)
+		made += 1
+	return made > 0 and SliceWorld.components(pieces).size() > 1
+
+
+## Unties a body part from its parent part. Returns [parent piece, point on
+## it, the part's piece, point on that] (empty if it was not tied), and puts
+## a stump on both ends.
+func _unjoin(part_id: String) -> Array:
+	var piece := _attached(part_id)
+	if piece == null:
+		return []
+	var parent_id: String = BodyData.part(part_id)["parent"]
+	var out: Array = []
+	for l in piece.links.duplicate():
+		var o: SlicePiece = l.other(piece)
+		if is_instance_valid(o) and o.tag == "body" and o.part_id == parent_id:
+			out = [o, l.point_on(o), piece, l.point_on(piece)]
+			l.cut()
+	if out.is_empty():
+		return out
+	var tmpl: String = BodyData.part(part_id)["template"]
+	var spec: Dictionary = PARTS[tmpl]
+	var size := 0.09
+	if spec.has("top"):
+		size = (spec["top"] as Vector2).x * 2.0 * _bulk
+	_stump_mark(out[0], out[1], "stump", size)
+	_stump_mark(out[2], out[3], "stump", size)
+	return out
+
+
+## Throws away every group of pieces not tied to the one `keep` is in.
+func _prune(keep: String) -> void:
+	keep_hint = keep
+	var comps := SliceWorld.components(pieces)
+	var main := maxi(main_component(comps), 0)
+	keep_hint = ""
+	for i in comps.size():
+		if i == main:
+			continue
+		for p: SlicePiece in comps[i]:
+			p.unlink_all()
+			remove_piece(p)
+			p.free()
+
+
+func _remove_where(test: Callable) -> void:
+	for p in pieces.duplicate():
+		if test.call(p):
+			p.unlink_all()
+			remove_piece(p)
+			p.free()
+
+
+func _armour_piece(area: String, armor_id: String) -> SlicePiece:
+	var best: SlicePiece = null
+	for p in pieces:
+		if p.tag == "armor" and p.gear_id == armor_id and p.part_id == area:
+			if best == null or p.data.volume() > best.data.volume():
+				best = p
+	return best
+
+
+static func _tris(p: SlicePiece) -> int:
+	return p.mesh.get_faces().size() / 3 if p.mesh != null else 0
+
+
+## Does the plane (in the piece's space) go through the piece?
+static func _crosses(p: SlicePiece, pl: Plane) -> bool:
+	var lo := INF
+	var hi := -INF
+	for q in p.data.points():
+		var d := pl.distance_to(q)
+		lo = minf(lo, d)
+		hi = maxf(hi, d)
+	return lo < -ConvexPiece.MIN_CUT and hi > ConvexPiece.MIN_CUT
+
+
+## How thick the thinner side of a cut is, as a share of the piece (0..0.5).
+static func _share(p: SlicePiece, pl: Plane) -> float:
+	var lo := INF
+	var hi := -INF
+	for q in p.data.points():
+		var d := pl.distance_to(q)
+		lo = minf(lo, d)
+		hi = maxf(hi, d)
+	if hi - lo < 1e-6:
+		return 0.0
+	var s := -lo / (hi - lo)
+	return minf(s, 1.0 - s)
+
+
+## A stump (or an empty socket) where something hung from `piece` at `at`.
+func _stump_mark(piece: SlicePiece, at: Vector3, kind: String, size: float) -> MeshInstance3D:
+	if lod >= 2 or piece == null or piece.data == null:
+		return null
+	var c := piece.data.center()
+	var out := at - c
+	if out.length() < 0.002:
+		return null
+	return _put_mark(piece, c, out.normalized(), Vector3.UP, kind, size, 0)
+
+
+## Lays a mark on the face of `piece` that a line from `origin` going `out`
+## leaves the solid by (all in the piece's space). up: which way the mark's
+## top should point. Cut faces get none (they show their own cross-section).
+func _put_mark(piece: SlicePiece, origin: Vector3, out: Vector3, up: Vector3, kind: String,
+		size: float, salt: int) -> MeshInstance3D:
+	if not WoundLayout.TILES.has(kind):
+		return null
+	var data := piece.data
+	if not _inside(data, origin):
+		origin = data.center()
+	var face: ConvexPiece.Face = null
+	var best := INF
+	for f in data.faces:
+		var den := f.n.dot(out)
+		if den <= 1e-6:
+			continue
+		var s := (f.n.dot(f.p[0]) - f.n.dot(origin)) / den
+		if s < best:
+			best = s
+			face = f
+	if face == null or face.cap:
+		return null
+	var n := face.n
+	var hit := origin + out * best
+	var x := up - n * n.dot(up)
+	if x.length() < 0.05:
+		x = ConvexPiece._any_perpendicular(n)
+	x = x.normalized().rotated(n, deg_to_rad(float(posmod(salt * 37, 61)) - 30.0))
+	var y := n.cross(x)
+	# Keep it on its face: slide it towards the middle if it hangs over an edge.
+	var mid := Vector3.ZERO
+	for q in face.p:
+		mid += q
+	mid /= face.p.size()
+	var half := size * 0.5
+	var room := _room(face, hit)
+	for k in 3:
+		if room >= half * 0.8:
+			break
+		hit = hit.lerp(mid, 0.5)
+		room = _room(face, hit)
+	# A little overhang is fine: the edges of every picture are see-through.
+	half = minf(half, maxf(room * 1.6, half * 0.7))
+	var tile: Rect2i = WoundLayout.TILES[kind]
+	var sx := 1.0 / float(WoundLayout.SIZE.x)
+	var sy := 1.0 / float(WoundLayout.SIZE.y)
+	var u0 := (tile.position.x + 0.5) * sx
+	var v0 := (tile.position.y + 0.5) * sy
+	var u1 := (tile.end.x - 0.5) * sx
+	var v1 := (tile.end.y - 0.5) * sy
+	# Corners counter-clockwise seen from outside; Godot wants them the other way.
+	var c := [(-x - y) * half, (x - y) * half, (x + y) * half, (-x + y) * half]
+	var uv := [Vector2(u0, v1), Vector2(u1, v1), Vector2(u1, v0), Vector2(u0, v0)]
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var norms := PackedVector3Array()
+	for k in [0, 2, 1, 0, 3, 2]:
+		verts.append(c[k])
+		uvs.append(uv[k])
+		norms.append(n)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mi := MeshInstance3D.new()
+	mi.name = "mark"
+	mi.mesh = mesh
+	mi.material_override = mark_material()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = hit + n * MARK_LIFT
+	mi.set_meta("mark", kind)
+	piece.add_child(mi)
+	return mi
+
+
+## How far a point on a face is from the face's nearest edge (negative: off it).
+static func _room(face: ConvexPiece.Face, p: Vector3) -> float:
+	var best := INF
+	var k := face.p.size()
+	for i in k:
+		var q0 := face.p[i]
+		var e := face.p[(i + 1) % k] - q0
+		if e.length() < 1e-7:
+			continue
+		var inward := face.n.cross(e).normalized()
+		best = minf(best, inward.dot(p - q0))
+	return best
+
+
+static func _inside(data: ConvexPiece, p: Vector3) -> bool:
+	for f in data.faces:
+		if f.n.dot(p - f.p[0]) > 1e-6:
+			return false
+	return true
 
 
 # ============================================================ animation
@@ -570,6 +1424,7 @@ func update(t: float, dt: float) -> void:
 		_add_rot(target, "knee_r", Vector3(-40 * maxf(0.0, sin(_walk_phase - 0.6)) * wk, 0, 0))
 	elif not is_lying():
 		_add_rot(target, "spine", Vector3(1.5 * sin(t * 2.1), 0, 0))
+	_hurt_pose(target)
 	# Ease towards the target and show it.
 	var ease_f := 1.0 - exp(-rate * dt)
 	for j in _cur:

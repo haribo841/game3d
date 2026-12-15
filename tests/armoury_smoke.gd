@@ -1,7 +1,9 @@
 extends SceneTree
 ## Opens the Armoury (the character editor) without a window and checks it:
 ## gear changes redress the 3D fighter, two-handed weapons drop the shield,
-## prices are measured and saved, designs load back from disk, and a design
+## the build sliders change the numbers, the body and the price,
+## prices are measured and saved, quality is picked apart from the metal
+## (and old designs load as Q0), designs load back from disk, and a design
 ## can be bought and placed in the campaign, fights there with its gear, and
 ## fights in the duel arena.
 ##   godot --headless --path . --script res://tests/armoury_smoke.gd
@@ -24,7 +26,7 @@ func _run() -> void:
 	await process_frame
 	Designs.save_path = "user://test_designs.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Designs.save_path))
-	Designs.reload()
+	Designs.forget_loaded()
 	Designs.resume_level = -1
 
 	# Every armour piece is in exactly one slot.
@@ -77,6 +79,14 @@ func _run() -> void:
 	check(tiles["upper_body"]["front"] == "plate_front", "the 3D chest shows plate (%s)" % tiles["upper_body"]["front"])
 	check(tiles["head"]["front"] == "face_great", "the 3D head shows the great helm")
 	check(tiles["hand"]["all"] == "hand_gauntlet", "the 3D hands show gauntlets")
+	# The level of detail button: LOD0 to LOD3 and back, fewer triangles each time.
+	var tris := []
+	for k in 4:
+		tris.append(a.model.triangles())
+		check(a.lod_button.text.begins_with("LOD%d" % k), "the LOD button says LOD%d (%s)" % [k, a.lod_button.text])
+		a.cycle_lod()
+	check(tris[0] > tris[1] and tris[1] > tris[2] and tris[2] > tris[3], "each level has fewer triangles %s" % [tris])
+	check(a.preview_lod == 0 and a.model.lod == 0, "after LOD3 it is back at LOD0")
 	a.set_piece("hands", "")
 	check(not a.design["armour"].has("hands") and a.model.look["tiles"]["hand"]["all"] == "hand_skin", "taking gauntlets off shows bare hands")
 
@@ -98,11 +108,58 @@ func _run() -> void:
 	for i in 20:
 		a._process(0.03)
 
+	# Build sliders: the numbers, the body and the price.
+	var first_key: String = Designs.key_of(a.design)
+	var usual := Designs.usual_build("swordsman")
+	for k in Designs.STATS:
+		check(is_equal_approx(float(a.design["build"][k]), float(usual[k])), "the design starts with the swordsmen's usual %s" % k)
+		check(absf(a.build_sliders[k].value - float(usual[k])) <= 0.011, "the %s slider shows it" % k)
+	var shoulder0: float = a.model.joints["shoulder_r"].position.x
+	var arm0: float = a.model._attached("right_upper_arm").data.volume()
+	var neck0: float = a.model._attached("neck").data.volume()
+	var hips0: float = a.model.rest["hips"].y
+	a.build_sliders["strength"].value = 1.5          # like dragging the slider
+	check(is_equal_approx(float(a.design["build"]["strength"]), 1.5), "the strength slider sets the design's strength")
+	check(is_equal_approx(a.soldier.strength, 1.5), "the fighter shown has exactly the strength on the slider")
+	check(not a.design.has("cost") and a.rater != null, "a new build is priced again")
+	check(a.model.joints["shoulder_r"].position.x > shoulder0 * 1.15, "strong: broader shoulders (%.3f -> %.3f)" % [shoulder0, a.model.joints["shoulder_r"].position.x])
+	var arm1: float = a.model._attached("right_upper_arm").data.volume()
+	check(arm1 > arm0 * 1.4, "strong: thicker arms (volume %.5f -> %.5f)" % [arm0, arm1])
+	a.set_stat("toughness", 1.5)
+	check(a.model._attached("neck").data.volume() > neck0 * 1.5, "tough: a thicker neck")
+	a.finish_rating()
+	var strong_cost := int(a.design["cost"])
+	check(Designs.shop_text(a.design).contains("very strong, very tough"), "the shop says how they are built (%s)" % Designs.shop_text(a.design))
+	a.set_stat("strength", 0.7)
+	a.set_stat("toughness", 0.7)
+	check(a.model._attached("right_upper_arm").data.volume() < arm0 * 0.8, "weak: thinner arms")
+	a.finish_rating()
+	var weak_cost := int(a.design["cost"])
+	print("swordsmen with that gear: weak and frail %d gold, as usual %d gold, very strong and very tough %d gold" % [weak_cost, heavy, strong_cost])
+	check(strong_cost > heavy and weak_cost < heavy, "strong and tough soldiers cost more, weak and frail ones less")
+	a.set_stat("agility", 1.5)
+	check(a.model.rest["hips"].y > hips0 * 1.03, "quick: longer legs (hips at %.3f -> %.3f)" % [hips0, a.model.rest["hips"].y])
+	a.usual_build()
+	check(Designs.has_usual_build(a.design) and a.model.joints["shoulder_r"].position.x == shoulder0, "Usual build puts the numbers and the body back")
+	check(Designs.shop_text(a.design).begins_with("Swordsmen with"), "the usual build is not mentioned in the shop")
+	a.set_stat("agility", 1.4)
+	a.set_stat("strength", 1.2)
+	# Soldiers of the design are rolled close to its build.
+	var rng := RandomNumberGenerator.new()
+	var inside := 0
+	for i in 200:
+		rng.seed = i
+		var sd := UnitFactory.make_design(a.design, 0, rng)
+		if absf(sd.agility - 1.4) <= Designs.build_spread("swordsman", "agility") + 0.0001 and absf(sd.strength - 1.2) <= Designs.build_spread("swordsman", "strength") + 0.0001:
+			inside += 1
+	check(inside == 200, "every soldier of the design is built close to its numbers (%d of 200)" % inside)
+
 	# Levies in full steel and levies in nothing.
 	a.new_design()
 	check(Designs.all().size() == 2, "New adds a design")
 	a.set_base("levy")
 	check(a.design["name"].begins_with("My levies") or a.design["name"].begins_with("My swordsmen"), "the name follows the unit type (%s)" % a.design["name"])
+	check(Designs.has_usual_build(a.design) and is_equal_approx(a.soldier.strength, float(Designs.usual_build("levy")["strength"])), "a new unit type brings its usual build")
 	a.set_weapon("spear")
 	a.set_weapon_material("steel")
 	a.set_shield("kite_shield")
@@ -131,21 +188,71 @@ func _run() -> void:
 	a.delete_design()
 	check(Designs.all().size() == 2 and Designs.find(naked_key).is_empty(), "a second click deletes")
 
+	# Quality: picked apart from the metal, carried into battle, priced.
+	a.select(steel_key)
+	a.copy_design()
+	var q0_cost := int(a.design["cost"]) if a.design.has("cost") else steel_levies
+	a.set_all_quality(5)
+	check(int(a.design["weapon_quality"]) == 5 and int(a.design["shield_quality"]) == 5, "All gear: Q5 sets the weapon and shield")
+	var all5 := true
+	for slot in a.design["armour"]:
+		all5 = all5 and int(a.design["armour"][slot][2]) == 5
+	check(all5, "and every armour piece")
+	var plate_metal: String = a.design["armour"].get("plate", ["", ""])[1]
+	a.set_piece_quality("plate", 3)
+	check(a.design["armour"].get("plate", ["", "", 0])[1] == plate_metal, "quality does not change the metal")
+	a.set_shield_rim("bronze")
+	check(a.slot_qs["plate"].visible == a.design["armour"].has("plate") and a.weapon_q.visible, "quality lists show where there is a piece")
+	a.finish_rating()
+	var q5_cost := int(a.design["cost"])
+	print("levies in steel: Q0 %d gold; Q5 (chest plate Q3, bronze shield rim) %d gold" % [q0_cost, q5_cost])
+	check(q5_cost > q0_cost, "better-made gear costs more (%d > %d)" % [q5_cost, q0_cost])
+	var qrng := RandomNumberGenerator.new()
+	qrng.seed = 3
+	var qs := UnitFactory.make_design(a.design, 0, qrng)
+	var plate_q := -1
+	for piece in qs.armor:
+		if piece["id"] == "breastplate":
+			plate_q = int(piece["quality"])
+	check(int(qs.weapon["quality"]) == 5 and qs.shield.get("rim", "") == "bronze" and (plate_q == 3 or not a.design["armour"].has("plate")),
+			"soldiers carry the design's quality and rim")
+	check(qs.weapon_text().begins_with("masterwork"), "and the log names it (%s)" % qs.weapon_text())
+	var q_key: String = Designs.key_of(a.design)
+	Designs.forget_loaded()
+	var qback := Designs.find(q_key)
+	check(not qback.is_empty() and int(qback["weapon_quality"]) == 5 and qback["shield_rim"] == "bronze", "quality and rim load back from disk")
+	a.select(q_key)
+	a.delete_design()
+	a.delete_design()
+	check(Designs.all().size() == 2, "the quality test design is deleted again")
+
 	# Everything is on disk.
-	Designs.reload()
+	Designs.forget_loaded()
 	var back := Designs.find(steel_key)
 	check(not back.is_empty() and back["name"] == "Iron wall", "designs load back from disk with their names")
-	check(not back.is_empty() and back["armour"].get("plate", []) == ["breastplate", "steel"], "and with their gear")
+	check(not back.is_empty() and back["armour"].get("plate", []) == ["breastplate", "steel", 0], "and with their gear")
 	check(not back.is_empty() and int(back.get("cost", -1)) == steel_levies, "and with their price")
+	var first := Designs.find(first_key)
+	check(not first.is_empty() and is_equal_approx(float(first["build"]["agility"]), 1.4) and is_equal_approx(float(first["build"]["strength"]), 1.2), "and with their build")
 	a.queue_free()
 	await process_frame
 
 	# Damaged or old save files don't break anything.
 	var bad := Designs.sanitize({"base": "levy", "weapon": "great_axe", "shield": "kite_shield",
 			"armour": {"head": ["breastplate", "steel"], "feet": ["boots", "steel"], "body": ["laser", ""]}})
-	check(bad["shield"] == "" and not bad["armour"].has("head") and bad["armour"]["feet"] == ["boots", ""] and not bad["armour"].has("body"),
+	check(bad["shield"] == "" and not bad["armour"].has("head") and bad["armour"]["feet"] == ["boots", "", 0] and not bad["armour"].has("body"),
 			"broken designs are cleaned up")
+	var old := Designs.sanitize({"base": "swordsman", "weapon": "sword", "weapon_material": "steel", "shield": "round_shield",
+			"armour": {"body": ["mail_shirt", "iron"], "plate": ["breastplate", "steel"]}})
+	check(old["weapon_quality"] == 0 and old["shield_quality"] == 0 and old["shield_rim"] == "" and old["armour"]["body"] == ["mail_shirt", "iron", 0],
+			"designs saved before quality existed get Q0 everywhere")
+	var odd_q := Designs.sanitize({"base": "levy", "weapon": "spear", "weapon_material": "iron", "weapon_quality": 99,
+			"shield": "round_shield", "shield_rim": "gold", "armour": {"feet": ["boots", "", "Q9"]}})
+	check(odd_q["weapon_quality"] == 5 and odd_q["shield_rim"] == "" and odd_q["armour"]["feet"] == ["boots", "", 0], "broken quality numbers are cleaned up")
 	check(Designs.sanitize({"base": "dragon"}).is_empty(), "unknown unit types are refused")
+	check(Designs.sanitize({"base": "knight"})["build"] == Designs.usual_build("knight"), "designs saved before the build sliders get the usual build")
+	var odd: Dictionary = Designs.sanitize({"base": "levy", "build": {"strength": 9, "agility": "fast"}})["build"]
+	check(is_equal_approx(odd["strength"], Designs.STAT_MAX) and is_equal_approx(odd["agility"], float(Designs.usual_build("levy")["agility"])), "broken build numbers are cleaned up")
 
 	# The campaign: buy and place the steel levies.
 	var c = load("res://scenes/campaign.tscn").instantiate()

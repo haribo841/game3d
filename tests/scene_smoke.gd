@@ -33,6 +33,8 @@ func _run() -> void:
 	await process_frame
 	var rolled := 0
 	var cut := 0
+	var live := 0
+	var marks := 0
 	var fights := 0
 	var types := ["random", "levy", "spearman", "swordsman", "axeman", "maceman", "knight", "berserker", "cutthroat"]
 	for n in 40:
@@ -50,9 +52,14 @@ func _run() -> void:
 		check(duel.ev_index == duel.events.size(), "duel %d acted out every event (%d of %d)" % [n, duel.ev_index, duel.events.size()])
 		rolled += duel.severs_rolled
 		cut += duel.severs_cut
+		live += int(duel.cuts.stats["sever_cut"])
+		for m in duel.models:
+			marks += m.mark_count()
 		if duel.severs_cut != duel.severs_rolled:
-			check(false, "duel %d: %d severed parts rolled, %d cut in 3D" % [n, duel.severs_rolled, duel.severs_cut])
-	print("duels: %d fights, %d severed parts rolled, %d cut in 3D" % [fights, rolled, cut])
+			check(false, "duel %d: %d severed parts rolled, %d acted out in 3D" % [n, duel.severs_rolled, duel.severs_cut])
+	print("duels: %d fights, %d severed parts rolled, %d acted out in 3D (%d cut live, %d at the joint), %d wound marks" % [
+			fights, rolled, cut, live, cut - live, marks])
+	check(marks > 0, "the fighters show wound marks")
 	check(rolled > 0, "some limbs were severed in 40 fights")
 	duel.queue_free()
 	await process_frame

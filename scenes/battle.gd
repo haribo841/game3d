@@ -2,10 +2,11 @@ extends Control
 ## Step 3: two whole armies on an open field.
 ##
 ## FieldBattle runs the rules for every soldier (the same dice as the duel and
-## the text simulator). Soldiers near the middle of the screen get the detailed
-## dice and are drawn as full FighterModels that can be sliced; everyone else
-## is drawn by the CrowdRenderer and settled with the quick tables. Walk the
-## camera somewhere else and the detail follows it.
+## the text simulator). How much detail each soldier gets depends on how tall
+## he is on the screen (LodRules): the closest (LOD0) get the detailed dice and
+## are drawn as full FighterModels that can be sliced; everyone else is drawn
+## by the CrowdRenderer at LOD1, LOD2 or LOD3 and settled with the quick
+## tables. Walk the camera somewhere else and the detail follows it.
 ##
 ## The simulation runs one step (0.25 s) ahead of what is shown, so its work
 ## can be spread over several frames, and the picture blends smoothly between
@@ -19,9 +20,8 @@ const BLUE := Color("#6f93e0")
 const SIZES := [50, 100, 200, 300, 500, 750, 1000, 1500]
 const MIXES := ["mixed army (A)", "mixed army (B)", "levy", "spearman", "swordsman", "axeman",
 		"maceman", "knight", "berserker", "cutthroat"]
-const DETAIL_RADIUS := 9.0           # soldiers this close to the camera's centre are drawn in full
-const DETAIL_MAX := 16
-const DETAIL_CAMERA := 46.0          # no detail when the camera is further away than this
+const LOD_EVERY := 0.2               # how often the levels of detail are worked out (seconds)
+const PROMOTE_EACH := 1              # full models built per update (each takes ~8 ms)
 const IMPACT := 0.3                  # a blow lands this long after its swing starts
 const BUDGET_USEC := 3000            # simulation work per frame (it catches up if it must)
 
@@ -38,7 +38,6 @@ var effects: Effects
 var slicer: SliceWorld
 var crowd: CrowdRenderer
 var fb: FieldBattle
-var ring: MeshInstance3D
 
 var clock := 0.0                     # battle time being shown
 var alpha := 0.0
@@ -56,7 +55,9 @@ var finished := false
 var end_shown := false
 var pending: Array = []              # [time, CombatEvent] whose swing has not started
 var impacts: Array = []              # [time, CombatEvent] whose blow has not landed
-var detail := {}                     # soldier index -> FighterModel
+var detail := {}                     # soldier index -> FighterModel (the soldiers at LOD0)
+var levels := PackedByteArray()      # level of detail per soldier (0..3, see LodRules)
+var lod_counts := [0, 0, 0, 0]       # how many soldiers at each level now
 var following := -1
 var hotspot = null                   # where something bloody happened lately (for the auto camera)
 var _detail_timer := 0.0
@@ -68,7 +69,8 @@ var _auto_timer := 0.0
 var _log_lines := 0
 var _flash := {}
 var severs_detail := 0               # limbs the dice cut off soldiers drawn in full...
-var severs_cut := 0                  # ...and how many of those were really cut in 3D
+var severs_cut := 0                  # ...and how many of those were acted out in 3D (cut live or at the joint)
+var cuts: CutQueue                   # Dominika's cutting rules: which cuts are made live
 
 var log_label: RichTextLabel
 var red_label: Label
@@ -105,7 +107,7 @@ func _setup_world() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	view = RetroView.new()
-	view.pixel_size = 2
+	view.kind = "field"
 	add_child(view)
 	world = Node3D.new()
 	world.name = "World"
@@ -115,13 +117,16 @@ func _setup_world() -> void:
 	slicer = SliceWorld.new()
 	world.add_child(slicer)
 	slicer.max_chunks = 220
+	# Debris rules: 32 moving bodies, 3 collision shapes each, then shared drawing.
+	slicer.max_active = 32
+	slicer.max_shapes = 3
+	slicer.bake_asleep = true
 	slicer.cut_made.connect(effects.on_cut)
+	cuts = CutQueue.new(slicer)
 	cam = RtsCamera.new()
 	world.add_child(cam)
 	cam.make_current()
 	cam.moved_by_hand.connect(_on_camera_moved)
-	ring = _make_ring()
-	world.add_child(ring)
 
 
 # ============================================================ setting up
@@ -167,6 +172,7 @@ func _begin(armies: Array, plan: Dictionary) -> void:
 	crowd = CrowdRenderer.new()
 	world.add_child(crowd)
 	crowd.setup(fb)
+	FighterModel.warm_up()
 	from_pos = fb.pos.duplicate()
 	from_yaw = fb.yaw.duplicate()
 	fb.step()
@@ -207,7 +213,7 @@ func _place_camera(half_w: float, half_d: float) -> void:
 
 
 func _intro_text(armies: Array) -> String:
-	return "[color=#e0a44a]Seed %d.[/color] %d Red against %d Blue. Every blow is rolled with the same dice as the duels; the soldiers near the middle of the screen get the detailed dice and are drawn in full." % [
+	return "[color=#e0a44a]Seed %d.[/color] %d Red against %d Blue. Every blow is rolled with the same dice as the duels; the soldiers closest to the camera get the detailed dice and are drawn in full." % [
 			seed_value, armies[0].size(), armies[1].size()]
 
 
@@ -216,6 +222,7 @@ func _clear() -> void:
 		_demote(i)
 	detail.clear()
 	_flash.clear()
+	levels = PackedByteArray()
 	severs_detail = 0
 	severs_cut = 0
 	following = -1
@@ -223,6 +230,7 @@ func _clear() -> void:
 	pending.clear()
 	impacts.clear()
 	slicer.clear_chunks()
+	cuts = CutQueue.new(slicer)
 	effects.clear()
 	if crowd != null:
 		crowd.queue_free()
@@ -230,27 +238,17 @@ func _clear() -> void:
 	if field != null and not keep_field:
 		field.queue_free()
 		field = null
+	_release_battle()
+
+
+func _exit_tree() -> void:
+	_release_battle()
+
+
+func _release_battle() -> void:
 	if fb != null:
 		fb.release()
 		fb = null
-
-
-func _make_ring() -> MeshInstance3D:
-	var im := ImmediateMesh.new()
-	im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
-	for k in 65:
-		var a := TAU * k / 64.0
-		im.surface_add_vertex(Vector3(cos(a), 0.05, sin(a)) * Vector3(DETAIL_RADIUS, 1, DETAIL_RADIUS))
-	im.surface_end()
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(1.0, 0.9, 0.6, 0.35)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var mi := MeshInstance3D.new()
-	mi.mesh = im
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
 
 
 # ============================================================ every frame
@@ -260,15 +258,16 @@ func _process(delta: float) -> void:
 		return
 	var dt := 0.0 if (paused or not running) else delta * speed
 	_advance(dt)
+	cuts.cam = cam
+	cuts.process()
+	severs_cut = int(cuts.stats["sever_cut"]) + int(cuts.stats["sever_variant"]) + int(cuts.stats["sever_gone"])
 	crowd.frame(clock, alpha)
 	_detail_timer -= delta
 	if _detail_timer <= 0.0:
-		_detail_timer = 0.2
+		_detail_timer = LOD_EVERY
 		_update_detail()
 	_update_models(dt)
 	_update_auto(delta)
-	ring.position = Vector3(cam.target.x, 0, cam.target.z)
-	ring.visible = cam.distance <= DETAIL_CAMERA and not finished
 	_hud_timer -= delta
 	if _hud_timer <= 0.0:
 		_hud_timer = 0.1
@@ -409,6 +408,8 @@ func _land_attack(ev: CombatEvent, t: float) -> void:
 		hotspot = Vector3(dpos.x, 0, dpos.y)
 	if def != null:
 		_hit_model(ev, def, dir)
+	if ev.severed != ev.part and InjuryRecord.wound_kind(ev) != "":
+		crowd.add_wound(di, 1 << CrowdMesh.part_bit(ev.part))
 	if ev.severed != "":
 		var bits := 0
 		var gone := [ev.severed]
@@ -440,11 +441,17 @@ func _hit_model(ev: CombatEvent, def: FighterModel, dir: Vector3) -> void:
 		effects.blood_burst(pos, dir + Vector3.UP * 0.35, amount)
 	def.flinch(_area(ev.part), 1.0 if bleeding else 0.6)
 	_flash[def] = 0.12
+	# What the blow leaves for good comes from the soldier's injury record.
+	var rec := ev.defender.injuries
+	for mk in rec.marks:
+		if int(mk["event"]) == ev.id:
+			def.add_mark(mk)
+	if ev.lost != "":
+		def.lose_small(ev.lost, slicer)
 	if ev.severed != "":
-		var swing := dir + (Vector3.DOWN * 0.5 if str(ev.attack.get("type", "")) == "edge" else Vector3.ZERO)
 		severs_detail += 1
-		if def.sever(ev.severed, ev.cut, swing.normalized(), slicer):
-			severs_cut += 1
+		cuts.sever(def, ev.severed, rec, ev.id)
+	def.set_hurt(BodyFunctions.combat_caps(ev.defender.body))
 
 
 func _area(part_id: String) -> String:
@@ -490,6 +497,24 @@ func _land_status(ev: CombatEvent, t: float) -> void:
 			crowd.hide_parts(di, 1 << CrowdMesh.SHIELD_BIT)
 			if m != null:
 				m.drop("shield", slicer)
+		"weapon_breaks":
+			crowd.hide_parts(di, 1 << CrowdMesh.WEAPON_BIT)
+			if m != null:
+				var role: String = ev.gear_notes[0]["role"] if not ev.gear_notes.is_empty() else "edge"
+				cuts.break_gear(m, "weapon", role, 0.35 + 0.1 * float(ev.tick % 4), ev.defender.injuries, ev.id)
+				if not m.is_lying() and m.stance != "prone":
+					m.set_stance("guard_fists")
+		"shield_breaks":
+			crowd.hide_parts(di, 1 << CrowdMesh.SHIELD_BIT)
+			if m != null:
+				var role: String = ev.gear_notes[0]["role"] if not ev.gear_notes.is_empty() else "board"
+				if role == "board":
+					cuts.break_gear(m, "shield", role, 0.5, ev.defender.injuries, ev.id)
+				else:
+					m.drop("shield", slicer)
+		"armour_falls":
+			if m != null:
+				m.drop_armour(ev.detail, slicer)
 
 
 func _holds_weapon(m: FighterModel) -> bool:
@@ -501,34 +526,90 @@ func _holds_weapon(m: FighterModel) -> bool:
 
 # ============================================================ detail near the camera
 
+## Works out each soldier's level of detail from how tall he stands on the
+## screen (LodRules), makes FighterModels for the new LOD0 soldiers (a few at
+## a time, so no frame stutters) and moves the rest between the crowd's levels.
 func _update_detail() -> void:
-	var want := {}
-	if cam.distance <= DETAIL_CAMERA and not finished:
-		var c := Vector2(cam.target.x, cam.target.z)
-		var near: Array = []
-		var r2 := DETAIL_RADIUS * DETAIL_RADIUS
-		for i in fb.count:
-			var d2 := to_pos[i].distance_squared_to(c)
-			if d2 < r2:
-				near.append([d2, i])
-		near.sort_custom(func(a, b): return a[0] < b[0])
-		for k in mini(DETAIL_MAX, near.size()):
-			want[near[k][1]] = true
+	var n := fb.count
+	if levels.size() != n:
+		levels.resize(n)
+		levels.fill(2)
+	var origin := cam.global_position
+	var fwd := -cam.global_basis.z
+	var right := cam.global_basis.x
+	var up := cam.global_basis.y
+	var tan_v := tan(deg_to_rad(cam.fov) * 0.5)
+	var vsize := Vector2(view.size) if view.size.y > 0 else Vector2(16, 9)
+	var tan_h := tan_v * vsize.x / maxf(vsize.y, 1.0)
+	var k := LodRules.STANDING_HEIGHT * LodRules.SCREEN_HEIGHT / (2.0 * tan_v)
+	var new_levels := PackedByteArray()
+	new_levels.resize(n)
+	var close: Array = []
+	for i in n:
+		var p := to_pos[i]
+		var c := Vector3(p.x, 0.9, p.y) - origin
+		var depth := c.dot(fwd)
+		var px: float = 10000.0 if depth <= 0.05 else k * float(crowd.looks[i]["height"]) / depth
+		var lv := LodRules.level_for(px, levels[i])
+		if lv <= 1:
+			# Off the screen, or the battle is over: no full models.
+			var seen := depth > 0.0 and absf(c.dot(right)) < tan_h * depth + 1.5 and absf(c.dot(up)) < tan_v * depth + 2.0
+			if not seen:
+				lv = 2
+			elif lv == 0 and finished:
+				lv = 1
+		if lv <= 1:
+			close.append([i, lv, px, i == following])
+		new_levels[i] = lv
+	var got := LodRules.assign(close)
+	var want0: Array = []
+	for i in got:
+		new_levels[i] = got[i]
+		if got[i] == 0:
+			want0.append(i)
 	for i in detail.keys():
-		if not want.has(i):
+		if new_levels[i] != 0:
 			_demote(i)
+	var at1 := 0
+	for i in got:
+		if got[i] == 1:
+			at1 += 1
 	var added := 0
-	for i in want:
-		if not detail.has(i) and added < 3:     # a few at a time, so no frame stutters
+	for i in want0:
+		if detail.has(i):
+			continue
+		if added < PROMOTE_EACH:
 			_promote(i)
 			added += 1
+		elif at1 < LodRules.MAX_LOD1:
+			new_levels[i] = 1          # waits a moment at LOD1
+			at1 += 1
+		else:
+			new_levels[i] = 2
+	levels = new_levels
+	lod_counts = [0, 0, 0, 0]
+	var in_crowd := new_levels.duplicate()
+	for i in n:
+		lod_counts[new_levels[i]] += 1
+	for i in detail:
+		in_crowd[i] = 0
+	crowd.set_levels(in_crowd)
 
 
 func _promote(i: int) -> void:
 	var s: Soldier = fb.soldiers[i]
 	var m := FighterModel.new()
 	world.add_child(m)
-	m.build(s)
+	m.build(s, 0)
+	# Everything that has already happened to him, from his injury record
+	# (blows still on their way are acted out live when they land).
+	var later := _not_landed(s)
+	m.apply_record(s.injuries, later)
+	var keep := {}
+	for id in s.injuries.small:
+		if later.has(int(s.injuries.small[id]["event"])):
+			keep[id] = true
+	m.remove_lost_small(s.body, keep)
 	var bits: int = crowd.lost[i]
 	for p in m.pieces.duplicate():
 		var gone := false
@@ -536,13 +617,12 @@ func _promote(i: int) -> void:
 			gone = (bits >> CrowdMesh.WEAPON_BIT) & 1 == 1
 		elif p.tag == "shield":
 			gone = (bits >> CrowdMesh.SHIELD_BIT) & 1 == 1
-		elif p.part_id != "":
-			gone = (bits >> CrowdMesh.part_bit(p.part_id)) & 1 == 1
 		if gone:
 			p.unlink_all()
 			m.remove_piece(p)
 			p.queue_free()
 	m.after_settle()
+	m.set_hurt(BodyFunctions.combat_caps(s.body))
 	if crowd.is_lying(i, clock):
 		m.set_stance("down_back" if i % 2 == 0 else "down_front")
 		m._snap_to_pose()
@@ -559,6 +639,22 @@ func _promote(i: int) -> void:
 	detail[i] = m
 	crowd.set_detail(i, true)
 	fb.set_focus(i, true)
+
+
+## Ids of the events about soldier s whose blow has not landed in the
+## picture yet (the simulation runs a step ahead).
+func _not_landed(s: Soldier) -> Dictionary:
+	var out := {}
+	for list in [pending, impacts]:
+		for item in list:
+			var ev: CombatEvent = item[1]
+			if ev.defender == s:
+				out[ev.id] = true
+	for item in fb.events:
+		var ev: CombatEvent = item[1] if item is Array else item
+		if ev.defender == s:
+			out[ev.id] = true
+	return out
 
 
 func _demote(i: int) -> void:
@@ -749,7 +845,7 @@ func _build_ui() -> void:
 			_update_speed_buttons())
 		b.set_meta("speed", v)
 		speed_buttons.append(b)
-	_button(row1, "Pixels", func() -> void: view.pixel_size = 1 + view.pixel_size % 4)
+	_button(row1, "Pixels", func() -> void: view.cycle_pixels())
 	var row2 := HBoxContainer.new()
 	col.add_child(row2)
 	auto_button = _button(row2, "Auto camera", toggle_auto)
@@ -866,8 +962,9 @@ func _update_hud() -> void:
 	var shown := minf(clock, fb.time)
 	clock_label.text = "%d:%02d%s%s" % [int(shown) / 60, int(shown) % 60,
 			"  x%s" % ("½" if speed == 0.5 else str(int(speed))), "  PAUSED" if paused else ""]
-	info_label.text = "down: %d / %d    dead: %d / %d    limbs lost: %d    in full detail: %d" % [
-			c[0][1], c[1][1], c[0][2], c[1][2], fb.resolver.stats["severed"], detail.size()]
+	info_label.text = "down: %d / %d    dead: %d / %d    limbs lost: %d    LOD0/1/2/3: %d / %d / %d / %d" % [
+			c[0][1], c[1][1], c[0][2], c[1][2], fb.resolver.stats["severed"],
+			lod_counts[0], lod_counts[1], lod_counts[2], lod_counts[3]]
 	if following >= 0:
 		var s: Soldier = fb.soldiers[following]
 		var col := "#e0644a" if s.side == 0 else "#6f93e0"
@@ -1000,7 +1097,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_C:
 			toggle_auto()
 		KEY_P:
-			view.pixel_size = 1 + view.pixel_size % 4
+			view.cycle_pixels()
 		KEY_ESCAPE:
 			if following >= 0:
 				following = -1

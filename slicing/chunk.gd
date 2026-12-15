@@ -19,9 +19,11 @@ func _init() -> void:
 	physics_material_override.bounce = 0.1
 
 
-func add_piece(p: SlicePiece) -> void:
+func add_piece(p: SlicePiece, with_shape := true) -> void:
 	pieces.append(p)
 	p.holder = self
+	if not with_shape:
+		return
 	var cs := CollisionShape3D.new()
 	var convex := ConvexPolygonShape3D.new()
 	convex.points = p.data.points()
@@ -74,3 +76,26 @@ func main_component(comps: Array) -> int:
 			best_v = v
 			best = i
 	return best
+
+
+## Keeps collision shapes for only the n biggest pieces (Dominika's debris
+## rule: at most three simple shapes per body). The rest are still drawn.
+func limit_shapes(n: int) -> void:
+	if pieces.size() <= n:
+		return
+	var order := pieces.duplicate()
+	order.sort_custom(func(a: SlicePiece, b: SlicePiece) -> bool: return a.data.volume() > b.data.volume())
+	for i in range(n, order.size()):
+		var p: SlicePiece = order[i]
+		if p.shape != null:
+			p.shape.queue_free()
+			p.shape = null
+
+
+## How many collision shapes this body has.
+func shape_count() -> int:
+	var n := 0
+	for p in pieces:
+		if p.shape != null:
+			n += 1
+	return n

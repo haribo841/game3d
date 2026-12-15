@@ -10,16 +10,17 @@ shader_type spatial;
 //             0: position before and after this step (x, z, x, z)
 //             1: facing before and after, build (bulk), height
 //             2: speed, swing start time, fall start time, fall direction
-//             3: lost parts (bits), sit-down start time, drawn in detail, walk phase
+//             3: lost parts (bits), sit-down start time, drawn in detail
+//                (+ 2 x wounded parts, bits), walk phase
 // The shader moves everyone smoothly between steps (alpha), swings arms and
 // legs, and lets soldiers fall, so the CPU barely has to do anything per frame.
-render_mode diffuse_lambert, specular_disabled, cull_back;
+render_mode diffuse_lambert, specular_schlick_ggx, cull_back;
 
-uniform sampler2D albedo_tex : source_color, filter_nearest, repeat_disable;
-uniform sampler2D mask_tex : filter_nearest, repeat_disable;
+#include "res://fighter/atlas.gdshaderinc"
+
 uniform sampler2D look_tex : filter_nearest, repeat_disable;
 uniform sampler2D pose_tex : filter_nearest, repeat_disable;
-uniform vec2 atlas_size = vec2(512.0, 256.0);
+uniform vec2 atlas_size = vec2(1024.0, 512.0);
 uniform float clock = 0.0;           // battle time being shown
 uniform float alpha = 0.0;           // how far between the two steps (0..1)
 uniform bool use_pose = true;        // false: a severed limb lying still (instance transform)
@@ -30,10 +31,13 @@ uniform vec3 pivot_arm_l = vec3(-0.24, 1.38, 0.0);
 uniform vec3 arm_axis = vec3(1.0, 0.0, 0.0);
 uniform vec3 pivot_leg_r = vec3(0.09, 0.88, 0.0);
 uniform vec3 pivot_leg_l = vec3(-0.09, 0.88, 0.0);
+uniform bool wound_marks = false;    // LOD1 bodies: wounded parts show blood
+uniform vec3 blood_color : source_color = vec3(0.42, 0.03, 0.02);
 
 varying flat int v_row;
 varying flat vec4 v_rect;
 varying vec2 v_local;
+varying flat float v_wound;
 
 mat3 axis_rot(vec3 a, float ang) {
 	float c = cos(ang);
@@ -65,6 +69,7 @@ float swing(float t) {
 void vertex() {
 	int row = int(INSTANCE_CUSTOM.x + 0.5) * 256 + int(INSTANCE_CUSTOM.y + 0.5);
 	v_row = row;
+	v_wound = 0.0;
 	if (use_pose) {
 		ivec2 base = ivec2((row % 64) * 4, row / 64);
 		vec4 p0 = texelFetch(pose_tex, base, 0);
@@ -74,7 +79,9 @@ void vertex() {
 		int bit = int(UV2.x + 0.5);
 		int grp = int(UV2.y + 0.5);
 		int lost = int(p3.x + 0.5);
-		if (((lost >> bit) & 1) == 1 || p3.z > 0.5) {
+		int flags = int(p3.z + 0.5);
+		v_wound = float(((flags >> 1) >> bit) & 1);
+		if (((lost >> bit) & 1) == 1 || (flags & 1) == 1) {
 			VERTEX = vec3(0.0, -50.0, 0.0);
 		} else {
 			vec3 v = VERTEX;
@@ -131,8 +138,14 @@ void vertex() {
 
 void fragment() {
 	vec2 uv = (v_rect.xy + v_local * v_rect.zw) / atlas_size;
-	vec3 c = texture(albedo_tex, uv).rgb;
-	int g = int(texture(mask_tex, uv).r * 255.0 / 32.0 + 0.5);
+	vec2 dx = dFdx(uv);
+	vec2 dy = dFdy(uv);
+	vec3 c;
+	int g;
+	float rough;
+	float metal;
+	float tint_k;
+	atlas_read(uv, dx, dy, c, g, rough, metal, tint_k);
 	vec3 t = vec3(1.0);
 	if (g > 0) {
 		int texel = 59 + g;
@@ -141,6 +154,17 @@ void fragment() {
 		}
 		t = texelFetch(look_tex, ivec2(texel, v_row), 0).rgb;
 	}
-	ALBEDO = c * t;
-	ROUGHNESS = 1.0;
+	ALBEDO = c * mix(vec3(1.0), t, tint_k);
+	if (wound_marks && v_wound > 0.5) {
+		// Blotches of blood in big pixels (8 atlas pixels), the same on every frame.
+		vec2 cell = floor(uv * atlas_size / 8.0);
+		float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+		if (h < 0.26) {
+			ALBEDO = mix(ALBEDO, blood_color, 0.8);
+			rough = 0.35;
+			metal = 0.0;
+		}
+	}
+	ROUGHNESS = rough;
+	METALLIC = metal;
 }

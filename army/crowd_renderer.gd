@@ -3,15 +3,16 @@ extends Node3D
 ## Draws a whole battle's soldiers cheaply (everyone not drawn in detail).
 ##
 ## A handful of MultiMeshes share one body mesh per guard pose plus one mesh per
-## weapon and shield type, so 2000 soldiers take about twenty draw calls. Each
+## weapon and shield type, so 2000 soldiers take a few dozen draw calls. There
+## is a set of these for each level of detail (LOD1, LOD2, LOD3, see LodRules);
+## set_levels() moves soldiers between them. Soldiers at LOD0 are drawn by
+## their own FighterModel instead, so they are in none of them. Each
 ## soldier's looks live in look_tex; where he is and what he does lives in
 ## pose_tex (see army/crowd.gdshader). The scene calls push_step() four times a
 ## second with the new positions, the event helpers (swing, fall...) when
 ## something happens, and frame() every frame.
 
 const SHADER := preload("res://army/crowd.gdshader")
-const ALBEDO := preload("res://art/textures/fighter_albedo.png")
-const MASK := preload("res://art/textures/fighter_mask.png")
 const BLOOD := preload("res://art/textures/blood_splat.png")
 const PER_ROW := 64                  # soldiers per row of pose_tex (4 texels each)
 const DEBRIS_CAP := 260              # severed limbs kept per kind of part
@@ -20,14 +21,19 @@ const NOT_YET := -100.0              # "has not happened" for start times
 
 var count := 0
 var looks: Array = []                # FighterLook per soldier
+var level := PackedByteArray()       # per soldier: 1, 2 or 3 = drawn here at that LOD; 0 = not here
+var armour_of: Array = []            # per soldier: ids of his armour that has solids (shown at LOD1)
 var family := PackedByteArray()
 var lost := PackedInt32Array()       # hidden-part bits per soldier
+var wounds := PackedInt32Array()     # wounded-part bits per soldier (tinted at LOD1)
 var pose := PackedFloat32Array()
 var pose_img: Image
 var pose_tex: ImageTexture
 var look_tex: ImageTexture
 var materials: Array[ShaderMaterial] = []
 var layers: Array[MultiMeshInstance3D] = []
+var _layer_index := {}               # "lod|family|kind|id" -> index in layers
+var _rebuilds := 0                   # how often the layers were refilled (for the tests)
 var _rows := 1
 var _dirty := false
 var _debris := {}                    # part id -> [MultiMesh, next index]
@@ -43,12 +49,19 @@ func setup(fb: FieldBattle) -> void:
 	_rows = maxi(1, int(ceil(float(count) / PER_ROW)))
 	family.resize(count)
 	lost.resize(count)
+	wounds.resize(count)
+	wounds.fill(0)
 	pose.resize(_rows * PER_ROW * 4 * 4)
 	var look_data := PackedFloat32Array()
 	for i in count:
 		var s: Soldier = fb.soldiers[i]
 		var lk := FighterLook.make(s)
 		looks.append(lk)
+		var solid: Array[String] = []
+		for piece in s.armor:
+			if ArmourModels.has_geometry(piece["id"]):
+				solid.append(piece["id"])
+		armour_of.append(solid)
 		family[i] = CrowdMesh.family_of(lk["weapon"])
 		look_data.append_array(CrowdMesh.look_row(lk))
 		var b := _base(i)
@@ -73,7 +86,10 @@ func setup(fb: FieldBattle) -> void:
 	look_tex = ImageTexture.create_from_image(look_img)
 	pose_img = Image.create_from_data(PER_ROW * 4, _rows, false, Image.FORMAT_RGBAF, pose.to_byte_array())
 	pose_tex = ImageTexture.create_from_image(pose_img)
+	level.resize(count)
+	level.fill(2)
 	_build_layers()
+	_fill_layers()
 	_build_debris()
 	_build_blood()
 
@@ -82,11 +98,12 @@ func _base(i: int) -> int:
 	return ((i / PER_ROW) * PER_ROW * 4 + (i % PER_ROW) * 4) * 4
 
 
-func _material(f: int, weapon: bool) -> ShaderMaterial:
+## level: the level of detail it draws (1..3); it reads the atlas's smaller
+## copy for that level (AtlasTextures.apply).
+func _material(f: int, weapon: bool, level := 1) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
-	m.set_shader_parameter("albedo_tex", ALBEDO)
-	m.set_shader_parameter("mask_tex", MASK)
+	AtlasTextures.apply(m, level)
 	m.set_shader_parameter("look_tex", look_tex)
 	m.set_shader_parameter("pose_tex", pose_tex)
 	m.set_shader_parameter("atlas_size", Vector2(AtlasLayout.SIZE))
@@ -104,53 +121,129 @@ func _material(f: int, weapon: bool) -> ShaderMaterial:
 
 
 func _build_layers() -> void:
-	for f in CrowdMesh.FAMILIES.size():
-		var meshes := CrowdMesh.family(f)
-		var bodies: Array = []
-		var by_weapon := {}
-		var by_shield := {}
-		for i in count:
-			if family[i] != f:
-				continue
-			bodies.append(i)
-			var lk: Dictionary = looks[i]
-			if lk["weapon"] != "":
-				if not by_weapon.has(lk["weapon"]):
-					by_weapon[lk["weapon"]] = []
-				by_weapon[lk["weapon"]].append(i)
-			if lk["shield"] != "":
-				if not by_shield.has(lk["shield"]):
-					by_shield[lk["shield"]] = []
-				by_shield[lk["shield"]].append(i)
-		if bodies.is_empty():
-			continue
-		var body_mat := _material(f, false)
-		var gear_mat := _material(f, true)
-		_layer(meshes["body"], bodies, body_mat)
-		for wid in by_weapon:
-			_layer(meshes["weapons"][wid], by_weapon[wid], gear_mat)
-		for sid in by_shield:
-			if meshes["shields"].has(sid):
-				_layer(meshes["shields"][sid], by_shield[sid], body_mat)
+	# What each family of soldiers carries.
+	var fams := {}
+	for i in count:
+		var f := int(family[i])
+		if not fams.has(f):
+			fams[f] = {"weapon": {}, "shield": {}, "armour": {}, "n": 0}
+		var e: Dictionary = fams[f]
+		e["n"] += 1
+		var lk: Dictionary = looks[i]
+		for kind in ["weapon", "shield"]:
+			if lk[kind] != "":
+				e[kind][lk[kind]] = e[kind].get(lk[kind], 0) + 1
+		for aid in armour_of[i]:
+			e["armour"][aid] = e["armour"].get(aid, 0) + 1
+	for f in fams:
+		var e: Dictionary = fams[f]
+		for lod in [1, 2, 3]:
+			var body_mat := _material(f, false, lod)
+			var gear_mat := _material(f, true, lod)
+			# At LOD1 a wounded body part shows blood (see add_wound).
+			var wound_mat := body_mat
+			if lod == 1:
+				wound_mat = _material(f, false, lod)
+				wound_mat.set_shader_parameter("wound_marks", true)
+			var meshes := CrowdMesh.family(f, lod)
+			_layer(meshes["body"], e["n"], wound_mat if lod == 1 else body_mat, "%d|%d|body|" % [lod, f])
+			for wid in e["weapon"]:
+				_layer(meshes["weapons"][wid], e["weapon"][wid], gear_mat, "%d|%d|weapon|%s" % [lod, f, wid])
+			for sid in e["shield"]:
+				if meshes["shields"].has(sid):
+					_layer(meshes["shields"][sid], e["shield"][sid], body_mat, "%d|%d|shield|%s" % [lod, f, sid])
+			if lod == 1:
+				for aid in e["armour"]:
+					_layer(meshes["armour"][aid], e["armour"][aid], body_mat, "%d|%d|armour|%s" % [lod, f, aid])
 
 
-func _layer(mesh: ArrayMesh, members: Array, mat: ShaderMaterial) -> void:
+## One MultiMesh with room for `room` soldiers (filled by _fill_layers).
+func _layer(mesh: ArrayMesh, room: int, mat: ShaderMaterial, key: String) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.mesh = mesh
-	mm.instance_count = members.size()
-	for k in members.size():
-		var r: int = members[k]
-		mm.set_instance_transform(k, Transform3D.IDENTITY)
-		mm.set_instance_custom_data(k, Color(float(r / 256), float(r % 256), 0.0, 0.0))
+	mm.instance_count = room
+	mm.visible_instance_count = 0
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.material_override = mat
 	# The shader moves the soldiers, so Godot can't know where they are: never cull.
 	mmi.custom_aabb = AABB(Vector3(-500, -20, -500), Vector3(1000, 60, 1000))
 	add_child(mmi)
+	_layer_index[key] = layers.size()
 	layers.append(mmi)
+
+
+## Puts every soldier into the layers of his level (and takes him out of the others).
+func _fill_layers() -> void:
+	_rebuilds += 1
+	var rows: Array = []
+	for k in layers.size():
+		rows.append([])
+	for i in count:
+		var lv := int(level[i])
+		if lv == 0:
+			continue
+		var f := int(family[i])
+		var lk: Dictionary = looks[i]
+		_put(rows, "%d|%d|body|" % [lv, f], i)
+		if lk["weapon"] != "":
+			_put(rows, "%d|%d|weapon|%s" % [lv, f, lk["weapon"]], i)
+		if lk["shield"] != "":
+			_put(rows, "%d|%d|shield|%s" % [lv, f, lk["shield"]], i)
+		if lv == 1:
+			for aid in armour_of[i]:
+				_put(rows, "%d|%d|armour|%s" % [lv, f, aid], i)
+	for k in layers.size():
+		var mm := layers[k].multimesh
+		var members: Array = rows[k]
+		var buf := PackedFloat32Array()
+		buf.resize(mm.instance_count * 16)
+		for m in members.size():
+			var r: int = members[m]
+			var b := m * 16
+			buf[b] = 1.0
+			buf[b + 5] = 1.0
+			buf[b + 10] = 1.0
+			buf[b + 12] = float(r / 256)
+			buf[b + 13] = float(r % 256)
+		mm.buffer = buf
+		mm.visible_instance_count = members.size()
+
+
+func _put(rows: Array, key: String, i: int) -> void:
+	var k: int = _layer_index.get(key, -1)
+	if k >= 0:
+		rows[k].append(i)
+
+
+## New levels of detail for everyone (see LodRules): 0 = not drawn here
+## (a FighterModel draws him), 1..3 = which crowd meshes. Refills the layers
+## only if something changed.
+func set_levels(levels: PackedByteArray) -> void:
+	if levels == level:
+		return
+	level = levels.duplicate()
+	_fill_layers()
+
+
+## How many soldiers are drawn at each level now: [LOD0 (not here), LOD1, LOD2, LOD3].
+func level_counts() -> Array:
+	var out := [0, 0, 0, 0]
+	for i in count:
+		out[level[i]] += 1
+	return out
+
+
+## Triangles the crowd draws now (bodies, gear and armour; not lying limbs).
+func triangles() -> int:
+	var n := 0
+	for mmi in layers:
+		var mm := mmi.multimesh
+		if mm.mesh.get_surface_count() > 0:
+			n += mm.visible_instance_count * mm.mesh.get_faces().size() / 3
+	return n
 
 
 func _build_debris() -> void:
@@ -253,8 +346,18 @@ func hide_parts(i: int, bits: int) -> void:
 
 
 ## A detailed FighterModel draws this soldier instead (or no longer does).
+## (Texel 3's z holds this flag plus twice his wounded-part bits.)
 func set_detail(i: int, on: bool) -> void:
-	pose[_base(i) + 14] = 1.0 if on else 0.0
+	pose[_base(i) + 14] = float((1 if on else 0) + 2 * wounds[i])
+	_dirty = true
+
+
+## A body part got a wound that shows (InjuryRecord.wound_kind): at LOD1 it
+## is drawn bloody from now on. bits: 1 << CrowdMesh.part_bit(part).
+func add_wound(i: int, bits: int) -> void:
+	wounds[i] |= bits
+	var b := _base(i)
+	pose[b + 14] = float((int(pose[b + 14]) & 1) + 2 * wounds[i])
 	_dirty = true
 
 

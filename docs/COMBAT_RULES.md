@@ -38,9 +38,14 @@ A better attacker makes every defence less likely. Someone lying on the
 ground defends badly, and someone unconscious can't defend at all.
 
 ### Where it lands
-A body part is picked by its `hit_weight` (the upper body is hit most, hands
-and feet least). Skilled fighters sometimes **aim**: they pick the less
-protected of two spots and find armour gaps more easily.
+First one of the 16 body **areas** is picked by its `hit_weight` (the upper
+body is hit most, hands and feet least). Skilled fighters sometimes **aim**:
+they pick the less protected of two spots and find armour gaps more easily.
+Armour covers areas. Then the blow lands on a real part of the body inside
+that area, picked by size: in the hand area that may be the palm, the thumb or
+one of the fingers; in the head area the face, an eye, an ear, the nose or the
+jaw. The full body has 79 parts (see `docs/BODY_MODEL.md` and
+`data/human_anatomy.gd`).
 
 ### How hard
 `force = base force × strength × √weapon weight × attack power × skill bonus
@@ -63,7 +68,11 @@ Mail is great against cuts, weaker against thrusts. Plate is strong against
 everything except heavy blunt blows.
 
 ### Flesh and bone
-Every part has layers from the outside in: skin, fat, muscle, bone.
+Every part has its own tissue layers from the outside in, for example the
+forearm: skin, fat, muscle, tendons, nerves, blood vessels, bone. A layer cut
+all the way through loses most of its condition; one only cut into loses part
+of it. Nerves and vessels are thin, so a blade crossing those layers only
+sometimes really hits them.
 
 - **Edges** cut layer by layer. Each layer costs `thickness × cut_resist`.
   If the force runs out inside the bone, the bone may crack.
@@ -73,8 +82,11 @@ Every part has layers from the outside in: skin, fat, muscle, bone.
   bone: enough force cracks it, a lot more shatters it.
 
 ### Organs
-Under the ribs are the heart and lungs, in the belly the guts, liver and spine,
-under the skull the brain.
+A blow that gets through all the layers of a part with something inside it
+goes on into one of those parts (picked by size): under the chest muscles are
+the ribs, then the lungs and the heart; in the belly the guts, liver, stomach,
+spleen, kidneys and the lower spine; under the skull the brain. Through an
+eye, a blade reaches the brain.
 
 - Heart or brain pierced: dead on the spot.
 - Lung, liver, guts: heavy bleeding and pain.
@@ -84,9 +96,20 @@ under the skull the brain.
 - A cracked spine in the neck paralyses; a shattered one kills.
 
 ### Cutting limbs off
-If an edge cuts through **every** layer of an arm, leg, hand, foot or the neck,
-the part comes off, with everything below it (lose the upper arm and the hand
-goes too). Cutting someone in two at the waist needs an enormous blow.
+If an edge cuts through **every** layer of a part that can come off (an arm,
+leg, hand, foot, finger, toe, ear, the nose or the neck), the part comes off,
+with everything that hangs from it (lose the forearm and the hand and fingers
+go too). To take the head off, the blade must also cut through the spine in
+the neck. Cutting someone in two at the waist needs an enormous blow.
+Losing a finger or an ear doesn't count as a lost limb in the 3D (the 16-part
+model keeps its hand), but the body has lost it for good: see the character
+sheet.
+
+What a lost or hurt part does comes from the body model: a soldier drops the
+weapon when the power grip or the arm movement of the weapon hand falls under
+the minimum (`requires` in `data/human_anatomy.gd`), falls when a leg can't
+bear weight, and fights worse with a hurt weapon hand (skill goes down by
+(1 - what the body can still do) x `INJURY_SKILL` in `combat/soldier.gd`).
 
 Each cut records a **slice angle** and **position along the limb**. The 3D
 slicer cuts the body at exactly that angle and place (see section 8).
@@ -126,7 +149,9 @@ on a table.
    killed.
 4. Apply it to the real body: a serious wound breaks a bone or cuts a muscle
    through, so limbs stop working just like in a detailed fight. Pain and
-   bleeding come from the average wound of that kind.
+   bleeding come from the average wound of that kind. Off-screen only the
+   body area is known, so the wound is written on that area's main part (the
+   forearm, not the index finger) and marked "region" in the body's history.
 
 Nobody invents these numbers by hand. **Calibrate quick tables** runs 4000
 detailed duels, measures what really happens at each margin, and prints new
@@ -170,17 +195,20 @@ and armour pieces all vary, so no two are the same.
 
 ## 6. Current balance (100 duels each)
 
-| Red vs Blue | Red wins | Avg length | A limb comes off |
-|---|---|---|---|
-| levy vs levy | 54% | 14 s | 2% |
-| spearman vs levy | 89% | 8 s | 0% |
-| swordsman vs spearman | 49% | 12 s | 12% |
-| swordsman vs axeman | 55% | 14 s | 39% |
-| maceman vs swordsman | 41% | 17 s | 9% |
-| knight vs swordsman | 90% | 13 s | 22% |
-| knight vs berserker | 78% | 10 s | 49% |
-| cutthroat vs swordsman | 42% | 12 s | 8% |
-| berserker vs axeman | 60% | 10 s | 62% |
+Measured with the full body model (December 2026). The quick tables were
+calibrated again for it; "quick" is the same duels with the quick tables.
+
+| Red vs Blue | Red wins | Red wins (quick) | Avg length | A limb comes off |
+|---|---|---|---|---|
+| levy vs levy | 52% | 53% | 14 s | 0% |
+| spearman vs levy | 86% | 88% | 7 s | 0% |
+| swordsman vs spearman | 48% | 45% | 11 s | 6% |
+| swordsman vs axeman | 66% | 62% | 13 s | 31% |
+| maceman vs swordsman | 50% | 52% | 15 s | 5% |
+| knight vs swordsman | 87% | 89% | 13 s | 18% |
+| knight vs berserker | 81% | 87% | 10 s | 51% |
+| cutthroat vs swordsman | 44% | 42% | 12 s | 6% |
+| berserker vs axeman | 51% | 54% | 10 s | 73% |
 
 ---
 
@@ -212,11 +240,18 @@ the events back on a clock.
 | Dodge, parry, block | The defender leans away, parries with the weapon, or raises the shield. |
 | Armour stops the blow | Sparks from metal, a small flinch and a quick red flash. |
 | The blow cuts flesh, an artery or an organ | Blood spray and pools on the floor, a stronger flinch and a red flash. |
-| A part comes off | A cutting plane goes through that limb at the rolled **position** (0 = the joint nearest the body, 1 = the far end) and turned by the rolled **angle** (0° = straight across). The cut piece falls and tumbles with physics, the cut faces show flesh and bone, the stump keeps bleeding, and time slows down for a second. |
+| A part comes off | A cutting plane goes through that limb at the rolled **position** (0 = the joint nearest the body, 1 = the far end) and turned by the rolled **angle** (0° = straight across); which way the tilt leans round the limb (**turn**) is worked out from the tick and the soldiers' ids, so it is the same every time. The cut piece falls and tumbles with physics, the cut faces show flesh and bone, the stump keeps bleeding, and time slows down for a second. If the cutting rules don't allow a live cut (too small on screen, too many triangles, no room in the frame), the limb comes off at its joint instead. |
+| A wound that takes nothing off, a dent, a hole | A mark on that part or armour plate, from the soldier's injury record. |
+| A small part comes off (a finger, an eye) | Its solid drops off and a ready-made stump (or an empty socket) shows where it was. |
+| A limb works badly (BodyFunctions) | An arm that can't move hangs; a leg that can't bear weight limps. |
 | Falls | The soldier sits on the ground. |
 | Passes out, paralysed, dies | The soldier lies down. |
 | Wakes up | The soldier sits up again. |
 | Drops a weapon or shield | It falls from the hand and lands on the floor; an unarmed soldier raises fists. |
+
+Every soldier keeps an injury record (`combat/injury_record.gd`) of all of
+this, so a model built again later (zooming back in) shows the same thing. See
+`docs/INJURIES_3D.md`.
 
 The cards at the top of the screen read the saved state for the current tick,
 so blood, pain and lost limbs change exactly when the matching log line
@@ -226,7 +261,8 @@ appears.
 
 Every body part, weapon and prop is a few solid, convex pieces (boxes and
 prisms with pixel textures). A cut splits each piece under the plane in two,
-fills the cut face with a "cap" texture (flesh and bone, metal, wood or straw)
+fills the cut face with a "cap" texture (flesh and bone, metal, wood, leather,
+cloth or straw, from the small 256x256 atlas, see docs/TEXTURES.md)
 and checks what is still connected. Whatever is no longer held to the body
 becomes a loose physics piece, which can be cut again. Because the pieces are
 always convex, cuts at any angle stay exact and cheap enough to run during
@@ -277,7 +313,7 @@ an enemy is within reach of their weapon.
   swing in step).
 - Every blow goes through the same resolver as the duels. It uses the
   **detailed** simulation (armour layers, tissue, organs, free-angle cuts) if
-  either soldier is in the camera's detail zone, and the **quick tables**
+  either soldier is drawn in full (LOD0, close to the camera), and the **quick tables**
   otherwise. Bleeding, passing out and waking up are checked every half second
   exactly as in Step 1.
 - Ruthless soldiers may stop to finish off an enemy who went down; the others
@@ -289,13 +325,16 @@ an enemy is within reach of their weapon.
 
 - The simulation runs one step ahead of the picture, so its work can be spread
   over several frames, and the picture blends smoothly between steps.
-- **Detail zone**: up to 16 soldiers within 9 m of the camera's centre (when
-  the camera is closer than 46 m) are drawn as full 3D fighters, like in the
-  duel, and get the detailed dice. When the dice cut a limb off one of them,
-  the blade cuts it at the rolled angle and spot, as in section 8.
-- **Everyone else** is drawn by the crowd renderer: one low-detail mesh per
-  stance, with each soldier's own armour, colours and gear read from a texture,
-  so 2000 different soldiers take about 20 draw calls. Crowd figures walk,
+- **Levels of detail** (see `docs/MODEL_LOD.md`): a soldier who would stand
+  at least 160 px tall on a 720 px screen (about 7.7 m from the battle
+  camera) is drawn as a full 3D fighter (LOD0), like in the duel, and gets the
+  detailed dice; at most 16 at once. When the dice cut a limb off one of them,
+  the blade cuts it at the rolled angle and spot, as in section 8, and a lost
+  finger, eye or ear falls off on its own.
+- **Everyone else** is drawn by the crowd renderer at LOD1 (from 80 px, at
+  most 64), LOD2 (from 26 px) or LOD3: one mesh per level and stance, with
+  each soldier's own armour, colours and gear read from a texture, so 2000
+  different soldiers take a few dozen draw calls. Crowd figures walk,
   swing, sit, fall, lose limbs (the limb drops on the ground) and drop weapons
   and shields when the dice say so.
 - Because the detailed dice are only rolled near the camera, where you look
@@ -305,7 +344,8 @@ an enemy is within reach of their weapon.
 ### Speed
 
 1000 against 1000 takes about 8 ms per step for most of the battle and up to
-about 40 ms at the peak of the melee. There are four steps per second of
+about 40 ms at the peak of the melee (the full body model of December 2026
+added about 5 to 10% to each step). There are four steps per second of
 battle, so even at the peak the simulation needs less than a sixth of one
 processor core at normal speed. The work of each step is spread over the
 frames before it is needed, so the picture stays smooth.
@@ -326,14 +366,19 @@ that type it takes to win half the time:
 
 | Unit | Needed to beat 150 mixed | Gold per soldier (swordsman = 4) | Regiment | Price |
 |---|---|---|---|---|
-| Knight | 64 | 9.25 | 10 | 95 |
-| Spearman | 128 | 4.62 | 20 | 90 |
-| Swordsman | 148 | 4.00 | 20 | 80 |
-| Berserker | 151 | 3.92 | 15 | 60 |
-| Axeman | 158 | 3.75 | 20 | 75 |
-| Maceman | 161 | 3.68 | 20 | 75 |
-| Cutthroat | 172 | 3.44 | 20 | 70 |
-| Levy | 234 | 2.53 | 30 | 75 |
+| Knight | 66 | 8.61 | 10 | 85 |
+| Spearman | 128 | 4.44 | 20 | 90 |
+| Swordsman | 142 | 4.00 | 20 | 80 |
+| Berserker | 151 | 3.76 | 15 | 55 |
+| Maceman | 156 | 3.64 | 20 | 75 |
+| Axeman | 158 | 3.59 | 20 | 70 |
+| Cutthroat | 158 | 3.59 | 20 | 70 |
+| Levy | 224 | 2.54 | 30 | 75 |
+
+(Measured again with the full body model in December 2026: knights got
+cheaper, 95 to 85, and cutthroats dearer, 70 to 75. Measured again with gear
+wear (section 12) the same month: axemen and cutthroats 75 to 70, berserkers
+60 to 55; everyone else kept their price.)
 
 So on average every gold piece buys the same strength, and what decides a
 battle is the match-up and how you place your regiments. Match-ups are real:
@@ -352,12 +397,14 @@ one type, and some mixes, lined up in rows) over three seeds:
 |---|---|---|---|---|
 | 1. A village quarrel | 210 | 150 | 3 of 3 | 3 of 3 |
 | 2. The spear wall | 410 | 345 | 3 of 3 | 3 of 3 |
-| 3. Hired blades | 440 | 380 | 3 of 3 | 2 of 3 |
-| 4. Raiders from the north | 460 | 420 | 3 of 3 | 2 of 3 |
-| 5. The baron's men | 500 | 520 | 3 of 3 | 3 of 3 |
-| 6. Iron and oak | 820 | 815 | 3 of 3 | 1 of 3 |
-| 7. The holy order | 680 | 760 | 3 of 3 | 1 of 3 |
-| 8. The king's host | 2030 | 2140 | 3 of 3 | 0 of 3 |
+| 3. Hired blades | 440 | 380 | 3 of 3 | 3 of 3 |
+| 4. Raiders from the north | 460 | 390 | 3 of 3 | 3 of 3 |
+| 5. The baron's men | 500 | 500 | 3 of 3 | 3 of 3 |
+| 6. Iron and oak | 820 | 805 | 3 of 3 | 2 of 3 |
+| 7. The holy order | 680 | 680 | 3 of 3 | 2 of 3 |
+| 8. The king's host | 2030 | 2085 | 3 of 3 | 1 of 3 |
+
+(Checked again with gear wear and the new prices, December 2026.)
 
 A thoughtful army, placed well, does better than these simple ones.
 
@@ -387,11 +434,11 @@ Every design is priced by `combat/design_rater.gd`:
    same unit type (random gear, as in the shop) fight the very same 300 duels:
    same opponents, same builds, same dice.
 2. Each side's share of wins `w` becomes log-odds, `ln(w / (1 - w))`.
-3. price = shop price of the unit type x exp(0.38 x (log-odds of the design -
+3. price = shop price of the unit type x exp(0.33 x (log-odds of the design -
    log-odds of the standard soldiers)), rounded to 5 gold, at least 10.
 
-0.38 is not a guess: across the eight unit types, the log of the shop price
-per soldier rises by 0.38 for each step of log-odds in these duels
+0.33 is not a guess: across the eight unit types, the log of the shop price
+per soldier rises by 0.33 for each step of log-odds in these duels
 (`tests/price_designs.gd` fits it). The price is kept with the design together
 with a stamp of the rules it was measured with; if a later version changes
 the gear, unit or campaign numbers, designs are measured again.
@@ -401,13 +448,50 @@ measured exactly like the shop prices in section 10:
 
 | Design | Armoury price | Real battles say |
 |---|---|---|
-| Levies in full steel (spear, kite shield, helm, mail, breastplate, vambraces, leggings, greaves) | 255 | 207 |
-| Knights in rags (wooden club, no armour) | 20 | 18 |
-| Swordsmen in plate (steel sword, kite shield, great helm, mail, breastplate) | 125 | 123 |
-| Berserkers in mail (steel great axe, iron helm and mail shirt) | 65 | 66 |
-| Cutthroats with spears (spear, round shield, leather jerkin) | 105 | 108 |
-| Levies with copper hatchets and nothing else | 60 | 45 |
+| Levies in full steel (spear, kite shield, helm, mail, breastplate, vambraces, leggings, greaves) | 185 | 200 |
+| Knights in rags (wooden club, no armour) | 25 | 22 |
+| Swordsmen in plate (steel sword, kite shield, great helm, mail, breastplate) | 120 | 118 |
+| Berserkers in mail (steel great axe, iron helm and mail shirt) | 55 | 65 |
+| Cutthroats with spears (spear, round shield, leather jerkin) | 85 | 106 |
+| Levies with copper hatchets and nothing else | 60 | 46 |
 
-Where the rule is off it errs on the dear side (the levies in full steel, the
-copper hatchets), never the cheap side, so the Armoury can't be used to buy
-strength below its worth.
+Measured again with gear quality and wear (December 2026): levies in steel,
+knights in rags and swordsmen in plate land within about 10% of what real
+battles say. The furthest off are cutthroats with spears (about 20% cheaper
+than their worth), berserkers in mail (15% cheap) and levies with copper
+hatchets (priced dear): the practice duels see big changes of gear a little
+less sharply than real battles do.
+
+## 12. Gear quality and wear
+
+Every weapon, shield and armour piece is graded by its construction (its
+parts: blade and hilt, plate and straps, board, rim and grip), its material,
+its quality (Q0 ordinary to Q5 masterwork) and its condition (points left on
+each part, and the edge's sharpness). The full rules and numbers are in
+`docs/GEAR_QUALITY.md`; in short, for one blow:
+
+- **Defence rolls**: the attacker's weapon quality lowers the chance to miss,
+  the shield's quality raises the chance to block (1 percentage point per
+  level), and a worn shield board or parrying weapon blocks or parries less
+  (85 % below 70 % condition, 60 % below 30 %).
+- **Force**: cutting and piercing force x (0.6 + 0.4 x sharpness).
+- **Armour**: the coverage roll gets +1 point per quality level where the
+  piece covers at all; a worn spot resists less (85 % / 60 %) and softens
+  blunt force less; a spot at 0 % is bare.
+- **After the blow**: every layer met loses points at that body area (the
+  whole of a stopped cut's force, the share it stopped of one that went
+  through x1.5, the share of a blunt blow it softened, all times the wear
+  numbers in `data/gear_parts.gd`); some blows strain a piece's straps; the
+  attacker's edge loses points and sharpness on every hard thing it met;
+  blocks wear the shield (and a rim takes half), parries wear both weapons.
+- **Losses**: straps at 0: the piece falls off. Blade, head or haft at 0: the
+  weapon breaks (fists from now on). Board or grip at 0: the shield is lost.
+  In 3D a broken weapon or shield is cut once at LOD0 (an element of at most
+  64 triangles) and falls; a piece that falls off drops whole.
+
+The quick tables do the same from the averages: one blow in three wears the
+armour of the body area it hit (and the weapon) by three times the expected
+amount, and when a part crosses 70 %, 30 % or 0 the soldier's averaged
+protection is worked out again. Weight changes only handling: weapon recovery
+x the square root of the metal's weight factor (copper 1.14) and armour's
+dodge penalty x the same factor.

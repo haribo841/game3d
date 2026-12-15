@@ -174,7 +174,7 @@ func toggle_slow() -> void:
 
 
 func _cycle_pixels() -> void:
-	view.pixel_size = 1 + view.pixel_size % 4
+	view.cycle_pixels()
 
 
 func _to_menu() -> void:

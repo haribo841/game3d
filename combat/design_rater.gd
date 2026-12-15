@@ -18,7 +18,7 @@ extends RefCounted
 ## levy in full steel costs a lot more, and a knight in rags a lot less.
 
 const DUELS := 300
-const STEEPNESS := 0.38
+const STEEPNESS := 0.33           # measured again with the full body model (2026-12-10; was 0.38)
 const SEED := 4242
 const MIN_COST := 10
 

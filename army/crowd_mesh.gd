@@ -58,25 +58,32 @@ static func part_bit(part_id: String) -> int:
 	return _part_ids.find(part_id)
 
 
-## Every mesh of one family, built once and kept:
-## {"body": ArrayMesh, "weapons": {id: ArrayMesh}, "shields": {id: ArrayMesh},
-##  "pivots": {...}, "debris": {part id: ArrayMesh}}
+## Every mesh of one family at one level of detail (1, 2 or 3), built once
+## and kept: {"body": ArrayMesh, "weapons": {id: ArrayMesh},
+## "shields": {id: ArrayMesh}, "armour": {id: ArrayMesh} (LOD1 only),
+## "pivots": {...}, "debris": {part id: ArrayMesh} (LOD2 only)}.
 ## A debris mesh is a severed part with everything below it, in the space of
 ## that part's joint.
-static func family(f: int) -> Dictionary:
-	if _cache.has(f):
-		return _cache[f]
+static func family(f: int, lod := 2) -> Dictionary:
+	var key := f * 10 + lod
+	if _cache.has(key):
+		return _cache[key]
 	var fm := FighterModel.new()
 	fm.look = {"tiles": _slot_tiles(), "tints": {}, "weapon": "", "shield": "",
 			"weapon_metal": "iron", "bulk": 1.0, "height": 1.0, "beard": false}
 	for g in AtlasLayout.GROUPS:
 		fm.look["tints"][g] = Color.WHITE
+	fm.lod = lod
 	fm._bulk = 1.0
 	fm._height = 1.0
 	fm._make_materials()
 	fm._make_skeleton()
-	fm._make_body()
 	fm.stance = FAMILIES[f]
+	fm._snap_to_pose()
+	if lod >= 3:
+		fm._make_far_body()
+	else:
+		fm._make_body()
 	fm._snap_to_pose()
 	var groups := {}
 	for pid in BodyData.parts():
@@ -95,24 +102,40 @@ static func family(f: int) -> Dictionary:
 		var xf := fm._to_root(p)
 		body.add(p.data, xf, part_bit(p.part_id), groups[p.part_id])
 	# Severed parts lying on the ground: the part and everything below it.
-	for pid in BodyData.parts():
-		if not BodyData.part(pid).get("severable", false):
-			continue
-		var keep := [pid]
-		keep.append_array(BodyData.descendants(pid))
-		var mb := MeshBuilder.new()
-		var root_xf := fm._to_root(fm._attached(pid)).affine_inverse()
-		for p in fm.pieces:
-			if p.part_id in keep:
-				mb.add(p.data, root_xf * fm._to_root(p), part_bit(p.part_id), GROUP_NONE)
-		debris[pid] = mb.commit()
+	if lod == 2:
+		for pid in BodyData.parts():
+			if not BodyData.part(pid).get("severable", false):
+				continue
+			var keep := [pid]
+			keep.append_array(BodyData.descendants(pid))
+			var mb := MeshBuilder.new()
+			var root_xf := fm._to_root(fm._attached(pid)).affine_inverse()
+			for p in fm.pieces:
+				if p.part_id in keep:
+					mb.add(p.data, root_xf * fm._to_root(p), part_bit(p.part_id), GROUP_NONE)
+			debris[pid] = mb.commit()
+	# Armour solids (LOD1): one mesh per kind of armour. Helmets take the
+	# soldier's head tiles, which show his helmet.
+	var armour := {}
+	if lod <= 1:
+		for aid in ArmorData.ARMOR:
+			if not ArmourModels.has_geometry(aid):
+				continue
+			var made := fm.add_armour(aid)
+			var mb := MeshBuilder.new()
+			for p in made:
+				mb.add(p.data, fm._to_root(p), part_bit(p.part_id), groups[p.part_id])
+				p.unlink_all()
+				fm.remove_piece(p)
+				p.free()
+			armour[aid] = mb.commit()
 	var grip := fm._to_root(fm.joints["wrist_r"]) * Transform3D(Basis(), Vector3(0, -0.05, 0))
 	var weapons := {}
 	for wid in WeaponData.WEAPONS:
 		if family_of(wid) != f:
 			continue
 		var mb := MeshBuilder.new()
-		for entry in WeaponModels.build(wid):
+		for entry in WeaponModels.build(wid, lod):
 			mb.add(entry[0], grip, WEAPON_BIT, GROUP_ARM_R)
 		weapons[wid] = mb.commit()
 	var shields := {}
@@ -120,7 +143,7 @@ static func family(f: int) -> Dictionary:
 		var mount := fm._to_root(fm.joints["elbow_l"]) * Transform3D(Basis(), Vector3(-0.064, -0.13, 0))
 		for sid in ArmorData.SHIELDS:
 			var mb := MeshBuilder.new()
-			for entry in WeaponModels.build_shield(sid):
+			for entry in WeaponModels.build_shield(sid, lod):
 				mb.add(entry[0], mount, SHIELD_BIT, GROUP_ARM_L)
 			shields[sid] = mb.commit()
 	var sh_r := fm._to_root(fm.joints["shoulder_r"]).origin
@@ -133,10 +156,10 @@ static func family(f: int) -> Dictionary:
 		"leg_l": fm._to_root(fm.joints["hip_l"]).origin,
 		"weapon_tip": grip.origin,
 	}
-	var out := {"body": body.commit(), "weapons": weapons, "shields": shields,
+	var out := {"body": body.commit(), "weapons": weapons, "shields": shields, "armour": armour,
 			"pivots": pivots, "debris": debris}
 	fm.free()
-	_cache[f] = out
+	_cache[key] = out
 	return out
 
 

@@ -1,0 +1,13 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bph3branq4prt"
+path="res://.godot/imported/fighter_mask_mips.png-39bdf4b68c351ee11fe658d4cd7c9f39.image"
+
+[deps]
+
+source_file="res://art/textures/fighter_mask_mips.png"
+dest_files=["res://.godot/imported/fighter_mask_mips.png-39bdf4b68c351ee11fe658d4cd7c9f39.image"]
+
+[params]

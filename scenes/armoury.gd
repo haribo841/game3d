@@ -2,8 +2,11 @@ extends Control
 ## The Armoury: the character editor.
 ##
 ## Put together your own regiments: pick who the soldiers are (a unit type:
-## their build and training), then their weapon, shield and every piece of
-## armour, and what the metal is. The fighter in the middle wears it at once.
+## their training), how they are built (strength, agility and toughness
+## sliders, which also change how the body looks), then their weapon, shield
+## and every piece of armour, what the metal is, and how well each piece is
+## made (quality Q0 ordinary .. Q5 masterwork, picked apart from the metal).
+## The fighter in the middle shows it at once.
 ## Each design gets a campaign price, measured by letting it fight practice
 ## duels (see combat/design_rater.gd), and shows up in the campaign shop.
 ## Designs are saved by themselves (see data/designs.gd).
@@ -24,6 +27,15 @@ const AREAS := [["Head", ["head"]], ["Neck", ["neck"]], ["Chest", ["upper_body"]
 const BAR_MAX := 80.0                  # cutting protection that fills a bar
 const BAR_W := 90.0                    # bar length in pixels
 const RATE_BUDGET_MS := 7.0            # practice duels per frame (milliseconds)
+## The build sliders: [stat, label, what it does in a fight, how it looks].
+const STAT_INFO := [
+	["strength", "Strength", "Harder blows: a strong soldier breaks bones and cuts through armour more often.",
+			"broad shoulders and thick arms"],
+	["agility", "Agility", "Dodges more often and strikes sooner.",
+			"leaner and longer-legged"],
+	["toughness", "Toughness", "Stands more pain before giving up or fainting.",
+			"a thick neck and a heavy middle"],
+]
 
 var design: Dictionary = {}            # the design being edited (a copy; saved on every change)
 var view: RetroView
@@ -31,6 +43,8 @@ var world: Node3D
 var cam: OrbitCamera
 var model: FighterModel
 var soldier: Soldier
+var preview_lod := 0          # level of detail shown (L key / the LOD button)
+var lod_button: Button
 var rater: DesignRater = null
 var clock := 0.0
 var _swing_n := 0
@@ -41,11 +55,18 @@ var list_buttons := {}                 # design id -> Button
 var name_edit: LineEdit
 var base_option: OptionButton
 var base_label: Label
+var build_sliders := {}                # stat -> HSlider
+var build_values := {}                 # stat -> Label
 var weapon_option: OptionButton
 var weapon_mat: OptionButton
+var weapon_q: OptionButton
 var shield_option: OptionButton
+var shield_rim: OptionButton
+var shield_q: OptionButton
 var slot_options := {}                 # slot id -> OptionButton
 var slot_mats := {}                    # slot id -> OptionButton (metal pieces only)
+var slot_qs := {}                      # slot id -> OptionButton (quality Q0..Q5)
+var all_q: OptionButton
 var piece_info: RichTextLabel
 var bars := {}                         # area label -> [ColorRect, Label]
 var overall_label: RichTextLabel
@@ -167,12 +188,30 @@ func set_base(type_id: String) -> void:
 		design["name"] = _unique_name("My " + str(Campaign.UNITS[type_id]["name"]).to_lower())
 		name_edit.text = design["name"]
 	design["base"] = type_id
+	design["build"] = Designs.usual_build(type_id)
 	base_option.select(BASE_TYPES.find(type_id))
 	_base_text()
+	_show_build()
 	_gear_changed()
 	var b: Button = list_buttons.get(int(design["id"]))
 	if b != null:
 		b.text = design["name"]
+
+
+## Moves a build slider: stat is "strength", "agility" or "toughness".
+func set_stat(stat: String, value: float) -> void:
+	design["build"][stat] = clampf(value, Designs.STAT_MIN, Designs.STAT_MAX)
+	_show_build()
+	_gear_changed()
+	piece_info.text = _stat_info(stat)
+
+
+## Puts the build back to the unit type's usual one.
+func usual_build() -> void:
+	design["build"] = Designs.usual_build(design["base"])
+	_show_build()
+	_gear_changed()
+	piece_info.text = "[color=#8a8072]The build %s usually have.[/color]" % str(Campaign.UNITS[design["base"]]["name"]).to_lower()
 
 
 func set_weapon(weapon_id: String) -> void:
@@ -194,10 +233,36 @@ func set_weapon_material(mat: String) -> void:
 	piece_info.text = _weapon_info(design["weapon"])
 
 
+func set_weapon_quality(q: int) -> void:
+	design["weapon_quality"] = clampi(q, 0, GearQuality.MAX)
+	_show_gear()
+	_gear_changed()
+	piece_info.text = _weapon_info(design["weapon"])
+
+
 func set_shield(shield_id: String) -> void:
 	design["shield"] = shield_id
+	if shield_id == "":
+		design["shield_rim"] = ""
+		design["shield_quality"] = 0
+	_show_gear()
 	_gear_changed()
 	piece_info.text = _shield_info(shield_id)
+
+
+## The shield's rim: "" (none) or a metal.
+func set_shield_rim(rim: String) -> void:
+	design["shield_rim"] = rim
+	_show_gear()
+	_gear_changed()
+	piece_info.text = _shield_info(design["shield"])
+
+
+func set_shield_quality(q: int) -> void:
+	design["shield_quality"] = clampi(q, 0, GearQuality.MAX)
+	_show_gear()
+	_gear_changed()
+	piece_info.text = _shield_info(design["shield"])
 
 
 ## Puts a piece in a slot ("" takes the slot's piece off).
@@ -209,20 +274,47 @@ func set_piece(slot: String, piece_id: String) -> void:
 		var mat := ""
 		if ArmorData.ARMOR[piece_id]["metal"]:
 			mat = old[1] if old != null and old[1] in Designs.METALS else "iron"
-		design["armour"][slot] = [piece_id, mat]
+		var q := int(old[2]) if old != null and old.size() > 2 else 0
+		design["armour"][slot] = [piece_id, mat, q]
 	_show_gear()
 	_gear_changed()
-	piece_info.text = _piece_info(piece_id, design["armour"].get(slot, ["", ""])[1]) if piece_id != "" else ""
+	var cur: Array = design["armour"].get(slot, ["", "", 0])
+	piece_info.text = _piece_info(piece_id, cur[1], int(cur[2])) if piece_id != "" else ""
 
 
 func set_piece_material(slot: String, mat: String) -> void:
 	var e = design["armour"].get(slot)
 	if e == null:
 		return
-	design["armour"][slot] = [e[0], mat]
+	design["armour"][slot] = [e[0], mat, int(e[2]) if e.size() > 2 else 0]
 	_show_gear()
 	_gear_changed()
-	piece_info.text = _piece_info(e[0], mat)
+	piece_info.text = _piece_info(e[0], mat, int(e[2]) if e.size() > 2 else 0)
+
+
+func set_piece_quality(slot: String, q: int) -> void:
+	var e = design["armour"].get(slot)
+	if e == null:
+		return
+	design["armour"][slot] = [e[0], e[1], clampi(q, 0, GearQuality.MAX)]
+	_show_gear()
+	_gear_changed()
+	piece_info.text = _piece_info(e[0], e[1], clampi(q, 0, GearQuality.MAX))
+
+
+## Every piece the design carries gets this quality.
+func set_all_quality(q: int) -> void:
+	q = clampi(q, 0, GearQuality.MAX)
+	if design["weapon"] != "":
+		design["weapon_quality"] = q
+	if design["shield"] != "":
+		design["shield_quality"] = q
+	for slot in design["armour"]:
+		var e: Array = design["armour"][slot]
+		design["armour"][slot] = [e[0], e[1], q]
+	_show_gear()
+	_gear_changed()
+	piece_info.text = "[color=#e0a44a]All their gear: %s.[/color] [color=#8a8072]%s[/color]" % [GearQuality.label(q), _quality_words(q)]
 
 
 func standard_gear() -> void:
@@ -259,8 +351,16 @@ func _rebuild_model() -> void:
 	soldier = Designs.preview_soldier(design)
 	model = FighterModel.new()
 	world.add_child(model)
-	model.build(soldier)
+	model.build(soldier, preview_lod)
 	model.update(clock, 0.0)
+	if lod_button != null:
+		lod_button.text = "LOD%d: %d triangles" % [preview_lod, model.triangles()]
+
+
+## Shows the next level of detail (LOD0 close up .. LOD3 very far away).
+func cycle_lod() -> void:
+	preview_lod = (preview_lod + 1) % 4
+	_rebuild_model()
 
 
 func swing() -> void:
@@ -351,26 +451,55 @@ func _show_design() -> void:
 	name_edit.text = design["name"]
 	base_option.select(BASE_TYPES.find(design["base"]))
 	_base_text()
+	_show_build()
 	_show_gear()
+
+
+## Sets the build sliders to the design's numbers.
+func _show_build() -> void:
+	var usual := Designs.usual_build(design["base"])
+	for info in STAT_INFO:
+		var stat: String = info[0]
+		var v := float(design["build"][stat])
+		(build_sliders[stat] as HSlider).set_value_no_signal(v)
+		var words := _grade_words(stat)
+		var word := Soldier._grade(v, "very " + words[0], words[0], words[1])
+		var lab: Label = build_values[stat]
+		lab.text = "%.2f %s" % [v, word]
+		var diff := v - float(usual[stat])
+		lab.add_theme_color_override("font_color", GOOD if diff > 0.004 else (BAD if diff < -0.004 else TEXT))
+
+
+## [word for high, word for low], as Soldier.build_text() uses them.
+static func _grade_words(stat: String) -> Array:
+	match stat:
+		"strength":
+			return ["strong", "weak"]
+		"agility":
+			return ["quick", "clumsy"]
+	return ["tough", "frail"]
 
 
 func _base_text() -> void:
 	var t: Dictionary = UnitTypes.TYPES[design["base"]]
-	var st: Dictionary = t["stats"]
 	var sk: Dictionary = t["skills"]
-	var build: Array[String] = []
-	var grades := [[st["strength"], "very strong", "strong", "weak"], [st["agility"], "very quick", "quick", "clumsy"],
-			[st["toughness"], "very tough", "tough", "frail"]]
-	for g in grades:
-		var mid := (float(g[0][0]) + float(g[0][1])) * 0.5
-		var word := Soldier._grade(mid, g[1], g[2], g[3])
-		if word != "":
-			build.append(word)
 	var u: Dictionary = Campaign.UNITS[design["base"]]
-	base_label.text = "%s. Weapon skill %s to %s, dodging %s to %s. A regiment is %d soldiers." % [
-			_cap(", ".join(build)) if not build.is_empty() else "Average build",
+	base_label.text = "Weapon skill %s to %s, dodging %s to %s. A regiment is %d soldiers." % [
 			Soldier.skill_name(int(sk["weapon"][0])), Soldier.skill_name(int(sk["weapon"][1])),
 			Soldier.skill_name(int(sk["dodge"][0])), Soldier.skill_name(int(sk["dodge"][1])), u["count"]]
+
+
+## What a build stat does, for the info box.
+func _stat_info(stat: String) -> String:
+	for info in STAT_INFO:
+		if info[0] == stat:
+			var spread := Designs.build_spread(design["base"], stat)
+			var v := float(design["build"][stat])
+			var words := _grade_words(stat)
+			var word := Soldier._grade(v, "very " + words[0], words[0], words[1])
+			return "[color=#e0a44a]%s %.2f%s[/color] [color=#8a8072](1.00 = an average person): %s Looks: %s. Each soldier of the regiment is rolled within %.2f of this.[/color]" % [
+					info[1], v, (", " + word) if word != "" else "", info[2], info[3], spread]
+	return ""
 
 
 ## Sets every gear list to what the design wears.
@@ -378,16 +507,29 @@ func _show_gear() -> void:
 	weapon_option.select(0 if design["weapon"] == "" else WEAPON_ORDER.find(design["weapon"]) + 1)
 	_fill_materials(weapon_mat, Designs.weapon_materials(design["weapon"]), design["weapon_material"])
 	var two: bool = design["weapon"] != "" and WeaponData.WEAPONS[design["weapon"]]["two_handed"]
+	_show_quality(weapon_q, design["weapon"] != "", int(design.get("weapon_quality", 0)))
 	var shields := ArmorData.SHIELDS.keys()
 	shield_option.select(0 if design["shield"] == "" else shields.find(design["shield"]) + 1)
 	shield_option.disabled = two
 	shield_option.tooltip_text = "Two-handed weapons leave no hand free for a shield." if two else ""
+	shield_rim.visible = design["shield"] != ""
+	shield_rim.select(maxi(0, (["" ] + Designs.METALS).find(str(design.get("shield_rim", "")))))
+	_show_quality(shield_q, design["shield"] != "", int(design.get("shield_quality", 0)))
 	for s in Designs.ARMOUR_SLOTS:
 		var opt: OptionButton = slot_options[s["id"]]
 		var e = design["armour"].get(s["id"])
 		opt.select(0 if e == null else (s["pieces"] as Array).find(e[0]) + 1)
 		var metal: bool = e != null and ArmorData.ARMOR[e[0]]["metal"]
 		_fill_materials(slot_mats[s["id"]], Designs.METALS if metal else [], e[1] if metal else "")
+		_show_quality(slot_qs[s["id"]], e != null, int(e[2]) if e != null and e.size() > 2 else 0)
+
+
+## A quality list: hidden when there is no piece in that row.
+func _show_quality(opt: OptionButton, has_piece: bool, q: int) -> void:
+	opt.visible = has_piece
+	opt.select(clampi(q, 0, GearQuality.MAX))
+	var col := TEXT if q == 0 else GOLD.lerp(Color.WHITE, 0.1 * q)
+	opt.add_theme_color_override("font_color", col)
 
 
 func _fill_materials(opt: OptionButton, mats: Array, current: String) -> void:
@@ -421,12 +563,18 @@ func _update_stats() -> void:
 	weapon_label.text = _weapon_line(design["weapon"])
 
 
-## Average cutting force stopped on a body part template (gaps counted).
+## Average cutting force stopped on a body part template (gaps counted; a
+## better-made piece covers a little more).
 func _cut_protection(template: String) -> float:
 	var v := 0.0
+	var area := template
+	for pid in BodyData.parts():
+		if BodyData.part(pid)["template"] == template:
+			area = pid
+			break
 	for piece in soldier.armor:
 		var ad: Dictionary = ArmorData.ARMOR[piece["id"]]
-		var c: float = ad["covers"].get(template, 0.0)
+		var c := Gear.cover(piece, ad, template, area)
 		if c <= 0.0:
 			continue
 		var mult := 1.0
@@ -466,9 +614,11 @@ func _weapon_line(weapon_id: String) -> String:
 		kinds.append("%s %d%%" % [a["noun"], int(a["chance"])])
 	var reaches: Array[String] = ["", "short", "medium", "long"]
 	var reach: String = reaches[clampi(int(wd["reach"]), 1, 3)]
-	return "[color=#8a8072]Weapon:[/color] %s: %s. %s reach, %.1f s between blows, %s." % [
-			Designs.weapon_text(design), ", ".join(kinds), _cap(reach), float(wd["speed"]) * Battle.TICK_SECONDS,
-			"two hands" if wd["two_handed"] else "one hand"]
+	var item := Designs.weapon_item(design)
+	return "[color=#8a8072]Weapon:[/color] %s: %s. %s reach, %.1f s between blows, %s, %.1f kg." % [
+			Designs.weapon_text(design), ", ".join(kinds), _cap(reach),
+			float(wd["speed"]) * Battle.TICK_SECONDS * sqrt(Gear.load_factor("weapon", item)),
+			"two hands" if wd["two_handed"] else "one hand", Gear.mass("weapon", item)]
 
 
 func _weapon_info(weapon_id: String) -> String:
@@ -486,29 +636,69 @@ func _weapon_info(weapon_id: String) -> String:
 		bits.append("points go deep and find organs")
 	if types.has("blunt"):
 		bits.append("blunt blows break bones through armour")
-	return "[color=#e0a44a]%s[/color] [color=#8a8072](%s kg): %s. %s: edge x%.2f, weight of blows x%.2f.[/color]" % [
-			_cap(Designs.weapon_text(design)), str(wd["weight"]), ", ".join(bits), _cap(str(mat["name"])),
-			float(mat["edge"]), float(mat["blunt"])]
+	var item := Designs.weapon_item(design)
+	var q := Gear.quality(item)
+	return "[color=#e0a44a]%s[/color] [color=#8a8072](%.1f kg): %s. %s: edge x%.2f, weight of blows x%.2f. %s%s Parts: %s.[/color]" % [
+			_cap(Designs.weapon_text(design)), Gear.mass("weapon", item), ", ".join(bits), _cap(str(mat["name"])),
+			float(mat["edge"]), float(mat["blunt"]),
+			("%s: misses %d%% less often. " % [GearQuality.label(q), int(round(float(GearQuality.level(q)["bonus"]) * 100.0))]) if q > 0 else "",
+			"The edge dulls as it meets armour and bone (a fully blunt edge cuts %d%% as well)." % int(round(GearQuality.SHARP_MIN * 100.0)) if _has_edge(item) else "",
+			_parts_text("weapon", item)]
 
 
 func _shield_info(shield_id: String) -> String:
 	if shield_id == "":
 		return "[color=#8a8072]No shield: a free hand, but nothing to block with.[/color]"
 	var sd: Dictionary = ArmorData.SHIELDS[shield_id]
-	return "[color=#e0a44a]%s[/color] [color=#8a8072]lets them block blows (+%d%% on top of their shield skill).[/color]" % [
-			_cap(str(sd["name"])), int(round(float(sd["block"]) * 100.0))]
+	var item := Designs.shield_item(design)
+	var q := Gear.quality(item)
+	var rim := str(design.get("shield_rim", ""))
+	return "[color=#e0a44a]%s[/color] [color=#8a8072](%.1f kg) lets them block blows (+%d%% on top of their shield skill%s). %s Parts: %s.[/color]" % [
+			_cap(Designs.shield_text(design)), Gear.mass("shield", item), int(round(float(sd["block"]) * 100.0)),
+			(", +%d%% for %s work" % [int(round(float(GearQuality.level(q)["bonus"]) * 100.0)), GearQuality.name_of(q)]) if q > 0 else "",
+			("The %s rim takes half the wear of every blocked blow while it holds." % rim) if rim != "" else "No rim: the board takes all the wear (pick a metal for a rim).",
+			_parts_text("shield", item)]
 
 
-func _piece_info(piece_id: String, mat: String) -> String:
+func _piece_info(piece_id: String, mat: String, q := 0) -> String:
 	var ad: Dictionary = ArmorData.ARMOR[piece_id]
 	var mult := float(MaterialData.MATERIALS[mat]["armor"]) if ad["metal"] else 1.0
+	var item := {"id": piece_id, "material": mat if ad["metal"] else ad.get("material", "cloth"), "quality": q}
 	var parts: Array[String] = []
+	var bonus := float(GearQuality.level(q)["bonus"])
 	for tmpl in ad["covers"]:
-		parts.append("%s %d%%" % [str(tmpl).replace("_", " "), int(round(float(ad["covers"][tmpl]) * 100.0))])
-	return "[color=#e0a44a]%s[/color] [color=#8a8072]stops %d cutting and %d piercing force, softens blows by %d%%. Covers %s. Dodging -%d%%.[/color]" % [
-			_cap(Designs.piece_text(piece_id, mat)), int(round(float(ad["cut"]) * mult)),
+		parts.append("%s %d%%" % [str(tmpl).replace("_", " "), int(round(minf(1.0, float(ad["covers"][tmpl]) + bonus) * 100.0))])
+	return "[color=#e0a44a]%s[/color] [color=#8a8072](%.1f kg) stops %d cutting and %d piercing force, softens blows by %d%%. Covers %s%s. Dodging -%d%%. Parts: %s.[/color]" % [
+			_cap(Designs.piece_text(piece_id, mat, q)), Gear.mass("armour", item), int(round(float(ad["cut"]) * mult)),
 			int(round(float(ad["pierce"]) * mult)), int(round(float(ad["blunt_absorb"]) * 100.0)),
-			", ".join(parts), int(round(float(ad["dodge_penalty"]) * 100.0))]
+			", ".join(parts), (" (+%d for %s fit)" % [int(round(bonus * 100.0)), GearQuality.name_of(q)]) if q > 0 else "",
+			int(round(float(ad["dodge_penalty"]) * Gear.load_factor("armour", item) * 100.0)), _parts_text("armour", item)]
+
+
+## "blade 135 points (steel x1.35), hilt 70": each part's durability when new.
+func _parts_text(kind: String, item: Dictionary) -> String:
+	var bits: Array[String] = []
+	var ps := Gear.parts(kind, item)
+	for p in ps:
+		if not Gear.has_part(kind, item, p):
+			continue
+		var pd: Dictionary = ps[p]
+		var name: String = pd["label"] if pd["label"] != "" else p
+		var t := "%s %d" % [name, int(round(Gear.max_points(kind, item, p)))]
+		if pd["role"] == "cover" and Gear.zones(item["id"]).size() > 1:
+			t += " in each spot"
+		bits.append(t)
+	return ", ".join(bits) + " durability"
+
+
+static func _has_edge(item: Dictionary) -> bool:
+	return Gear.role_part("weapon", item, "edge") != ""
+
+
+static func _quality_words(q: int) -> String:
+	var lv := GearQuality.level(q)
+	return "Every part lasts x%.2f; weapons miss, shields fail to block and armour leaves gaps %d%% less (in points of chance). A smith of skill %d to %d makes this." % [
+			float(lv["durability"]), int(round(float(lv["bonus"]) * 100.0)), int(lv["skill"][0]), int(lv["skill"][1])]
 
 
 func _note(text: String) -> void:
@@ -526,13 +716,13 @@ func _build_ui() -> void:
 	var lc := VBoxContainer.new()
 	lc.add_theme_constant_override("separation", 5)
 	left.add_child(lc)
-	_label(lc, "Armoury", GOLD, 26)
-	var sub := _label(lc, "Put together your own regiments. They are saved by themselves and appear in the campaign shop.", DIM, 12)
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub.custom_minimum_size = Vector2(270, 0)
-	_label(lc, "Your designs", TEXT, 15)
+	var head := HBoxContainer.new()
+	lc.add_child(head)
+	_label(head, "Armoury", GOLD, 26)
+	var sub := _label(head, "  your designs are saved and\n  appear in the campaign shop", DIM, 11)
+	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(270, 116)
+	scroll.custom_minimum_size = Vector2(270, 112)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	lc.add_child(scroll)
 	list_box = VBoxContainer.new()
@@ -558,7 +748,7 @@ func _build_ui() -> void:
 			b.text = design["name"])
 	name_edit.text_submitted.connect(func(_t: String) -> void: name_edit.release_focus())
 	lc.add_child(name_edit)
-	_label(lc, "Soldiers (build and training)", TEXT, 13)
+	_label(lc, "Soldiers (training and usual build)", TEXT, 13)
 	base_option = OptionButton.new()
 	base_option.focus_mode = Control.FOCUS_NONE
 	for t in BASE_TYPES:
@@ -568,6 +758,40 @@ func _build_ui() -> void:
 	base_label = _label(lc, "", DIM, 12)
 	base_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	base_label.custom_minimum_size = Vector2(270, 0)
+	# Build sliders: they change the fight and the body.
+	var brow_head := HBoxContainer.new()
+	lc.add_child(brow_head)
+	var bl := _label(brow_head, "Build", TEXT, 13)
+	bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bl.tooltip_text = "How strong, quick and tough the soldiers are. 1.00 is an average person. It shows on the body too."
+	bl.mouse_filter = Control.MOUSE_FILTER_PASS
+	var ub := _button(brow_head, "Usual build", usual_build)
+	ub.add_theme_font_size_override("font_size", 12)
+	ub.tooltip_text = "Back to the build these soldiers usually have."
+	for info in STAT_INFO:
+		var stat: String = info[0]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		lc.add_child(row)
+		var tip := "%s\nLooks: %s." % [info[2], _cap(info[3])]
+		var l := _label(row, info[1], DIM, 12)
+		l.custom_minimum_size = Vector2(66, 0)
+		l.tooltip_text = tip
+		l.mouse_filter = Control.MOUSE_FILTER_PASS
+		var sl := HSlider.new()
+		sl.min_value = Designs.STAT_MIN
+		sl.max_value = Designs.STAT_MAX
+		sl.step = 0.01
+		sl.focus_mode = Control.FOCUS_NONE
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sl.tooltip_text = tip
+		sl.value_changed.connect(func(v: float) -> void: set_stat(stat, v))
+		row.add_child(sl)
+		var val := _label(row, "", TEXT, 12)
+		val.custom_minimum_size = Vector2(98, 0)
+		build_sliders[stat] = sl
+		build_values[stat] = val
 	_button(lc, "Give them their usual gear", standard_gear)
 	lc.add_child(HSeparator.new())
 	price_label = RichTextLabel.new()
@@ -601,6 +825,17 @@ func _build_ui() -> void:
 	saved_label = _label(title_row, "   saved", GOOD, 12)
 	saved_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	saved_label.modulate.a = 0.0
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(spacer)
+	var aql := _label(title_row, "all:", DIM, 12)
+	aql.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	all_q = _quality_option()
+	_compact(all_q)
+	all_q.custom_minimum_size = Vector2(38, 0)
+	all_q.tooltip_text = "Give every piece this quality."
+	all_q.item_selected.connect(func(i: int) -> void: set_all_quality(i))
+	title_row.add_child(all_q)
 	weapon_option = OptionButton.new()
 	weapon_option.add_item("bare hands")
 	for w in WEAPON_ORDER:
@@ -609,14 +844,26 @@ func _build_ui() -> void:
 	weapon_option.item_selected.connect(func(i: int) -> void: set_weapon("" if i == 0 else WEAPON_ORDER[i - 1]))
 	weapon_mat = OptionButton.new()
 	weapon_mat.item_selected.connect(func(i: int) -> void: set_weapon_material(weapon_mat.get_item_metadata(i)))
-	_gear_row(rc, "Weapon", weapon_option, weapon_mat)
+	weapon_q = _quality_option()
+	weapon_q.item_selected.connect(func(i: int) -> void: set_weapon_quality(i))
+	_gear_row(rc, "Weapon", weapon_option, weapon_mat, weapon_q)
 	shield_option = OptionButton.new()
 	shield_option.add_item("none")
 	for sh in ArmorData.SHIELDS:
 		shield_option.add_item(ArmorData.SHIELDS[sh]["name"])
 	shield_option.item_selected.connect(func(i: int) -> void:
 		set_shield("" if i == 0 else ArmorData.SHIELDS.keys()[i - 1]))
-	_gear_row(rc, "Shield", shield_option, null)
+	shield_rim = OptionButton.new()
+	shield_rim.add_item("no rim")
+	shield_rim.set_item_metadata(0, "")
+	for m in Designs.METALS:
+		shield_rim.add_item(str(MaterialData.MATERIALS[m]["name"]))
+		shield_rim.set_item_metadata(shield_rim.item_count - 1, m)
+	shield_rim.tooltip_text = "The shield's rim: none, or a metal rim that takes half the wear of each blocked blow."
+	shield_rim.item_selected.connect(func(i: int) -> void: set_shield_rim(shield_rim.get_item_metadata(i)))
+	shield_q = _quality_option()
+	shield_q.item_selected.connect(func(i: int) -> void: set_shield_quality(i))
+	_gear_row(rc, "Shield", shield_option, shield_rim, shield_q)
 	for s in Designs.ARMOUR_SLOTS:
 		var slot: String = s["id"]
 		var opt := OptionButton.new()
@@ -628,9 +875,12 @@ func _build_ui() -> void:
 			set_piece(slot, "" if i == 0 else s["pieces"][i - 1]))
 		var mat := OptionButton.new()
 		mat.item_selected.connect(func(i: int) -> void: set_piece_material(slot, mat.get_item_metadata(i)))
-		_gear_row(rc, s["name"], opt, mat)
+		var qo := _quality_option()
+		qo.item_selected.connect(func(i: int) -> void: set_piece_quality(slot, i))
+		_gear_row(rc, s["name"], opt, mat, qo)
 		slot_options[slot] = opt
 		slot_mats[slot] = mat
+		slot_qs[slot] = qo
 	piece_info = RichTextLabel.new()
 	piece_info.bbcode_enabled = true
 	piece_info.fit_content = true
@@ -638,7 +888,7 @@ func _build_ui() -> void:
 	piece_info.add_theme_font_size_override("normal_font_size", 12)
 	piece_info.add_theme_font_size_override("bold_font_size", 12)
 	piece_info.add_theme_color_override("default_color", TEXT)
-	piece_info.text = "[color=#8a8072]Pick a piece from a list to put it on. Hover over a piece in a list to see what it does.[/color]"
+	piece_info.text = "[color=#8a8072]Pick a piece from a list to put it on, its metal, and how well it is made (Q0 ordinary to Q5 masterwork). Hover over a piece in a list to see what it does.[/color]"
 	rc.add_child(piece_info)
 	rc.add_child(HSeparator.new())
 	var prot := _label(rc, "Protection: cutting force stopped (gaps counted)", TEXT, 12)
@@ -685,33 +935,72 @@ func _build_ui() -> void:
 	_button(brow, "Swing", swing).tooltip_text = "Shows one of the weapon's attacks (Space)."
 	_button(brow, "Block", block)
 	_button(brow, "New face", new_face).tooltip_text = "Another face for the fighter shown here. In battle every soldier has his own face anyway."
+	lod_button = _button(brow, "LOD0", cycle_lod)
+	lod_button.tooltip_text = "How this soldier looks from further away (L): LOD0 close up, LOD1, LOD2 (the crowd), LOD3 very far. Shows how many triangles he has. LOD3 does not move its arms."
 	_button(brow, "Try in a duel", try_in_duel).tooltip_text = "Watch one of these soldiers fight a random soldier in the arena."
 	back_button = _button(brow, "Back to the campaign" if Designs.resume_level >= 0 else "Menu", go_back)
-	_label(bc, "Right-drag: turn the camera   Wheel: zoom   Space: swing   Esc: back", DIM, 11)
+	_label(bc, "Right-drag: turn the camera   Wheel: zoom   Space: swing   L: level of detail   Esc: back", DIM, 11)
 
 
-func _gear_row(parent: Control, label: String, opt: OptionButton, mat: OptionButton) -> void:
+func _gear_row(parent: Control, label: String, opt: OptionButton, mat: OptionButton, qual: OptionButton) -> void:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
+	row.add_theme_constant_override("separation", 3)
 	parent.add_child(row)
 	var l := _label(row, label, TEXT, 13)
-	l.custom_minimum_size = Vector2(76, 0)
+	l.custom_minimum_size = Vector2(70, 0)
 	opt.focus_mode = Control.FOCUS_NONE
 	opt.clip_text = true
-	opt.custom_minimum_size = Vector2(160, 0)
+	opt.custom_minimum_size = Vector2(112, 0)
 	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	opt.fit_to_longest_item = false
+	opt.add_theme_font_size_override("font_size", 14)
 	row.add_child(opt)
-	if mat != null:
-		mat.focus_mode = Control.FOCUS_NONE
-		mat.clip_text = true
-		mat.custom_minimum_size = Vector2(80, 0)
-		mat.fit_to_longest_item = false
-		row.add_child(mat)
-	else:
-		var gap := Control.new()
-		gap.custom_minimum_size = Vector2(80, 0)
-		row.add_child(gap)
+	# The metal (or rim) list and the quality list keep their places even when
+	# hidden, so the columns line up. They are narrow boxes without the arrow.
+	for extra in [[mat, 64], [qual, 38]]:
+		var box := Control.new()
+		box.custom_minimum_size = Vector2(extra[1], 0)
+		row.add_child(box)
+		var o: OptionButton = extra[0]
+		if o == null:
+			continue
+		_compact(o)
+		o.clip_text = true
+		o.fit_to_longest_item = false
+		o.set_anchors_preset(Control.PRESET_FULL_RECT)
+		box.add_child(o)
+
+
+static var _no_arrow: ImageTexture
+
+## A small list box: smaller text and no arrow (its tooltip says what it is).
+func _compact(o: OptionButton) -> void:
+	if _no_arrow == null:
+		_no_arrow = ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
+	o.focus_mode = Control.FOCUS_NONE
+	o.add_theme_icon_override("arrow", _no_arrow)
+	o.add_theme_constant_override("arrow_margin", 0)
+	o.add_theme_font_size_override("font_size", 14)
+	o.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for st in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
+		var sb := o.get_theme_stylebox(st)
+		if sb == null:
+			continue
+		sb = sb.duplicate()
+		sb.content_margin_left = 2
+		sb.content_margin_right = 2
+		o.add_theme_stylebox_override(st, sb)
+
+
+## A list of the six qualities, "Q0" to "Q5" (each with its name as a tooltip).
+func _quality_option() -> OptionButton:
+	var o := OptionButton.new()
+	for q in GearQuality.MAX + 1:
+		o.add_item("Q%d" % q)
+		o.set_item_tooltip(q, "%s: %s" % [GearQuality.label(q), _quality_words(q)])
+	o.focus_mode = Control.FOCUS_NONE
+	o.tooltip_text = "How well it is made: Q0 ordinary, Q1 solid, Q2 fine, Q3 superior, Q4 exceptional, Q5 masterwork."
+	return o
 
 
 func _panel() -> PanelContainer:
@@ -781,6 +1070,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_SPACE:
 			swing()
 		KEY_P:
-			view.pixel_size = 1 + view.pixel_size % 4
+			view.cycle_pixels()
+		KEY_L:
+			cycle_lod()
 		KEY_ESCAPE:
 			go_back()

@@ -2,15 +2,24 @@ class_name Designs
 extends RefCounted
 ## Your own regiments, made in the Armoury (the character editor).
 ##
-## A design is a unit type (who the soldiers are: their build and training,
-## from UnitTypes) plus the gear you picked for them: one weapon and what it
-## is made of, a shield, and one armour piece per slot. Every soldier of a
-## design carries exactly that gear; their build, skills, faces and colours
-## are still rolled, so a regiment never looks copy-pasted.
+## A design is a unit type (who the soldiers are: their training, from
+## UnitTypes), their build (strength, agility and toughness, set with the
+## sliders; it starts at the unit type's usual build) plus the gear you picked
+## for them: one weapon and what it is made of, a shield and its rim, and one
+## armour piece per slot. Every piece also has its quality, Q0 (ordinary) to
+## Q5 (masterwork), picked apart from its metal (data/gear_quality.gd).
+## Every soldier of a design carries exactly that gear, new; their build
+## is rolled close to the design's numbers, and skills, faces and colours are
+## rolled too, so a regiment never looks copy-pasted.
 ##
 ## Designs are saved by themselves in user://designs.cfg (on Windows
 ## %APPDATA%\Game3D\designs.cfg). In the campaign shop and the duel lists a
 ## design is called by its key, "my:<id>".
+##
+## Saved fields: id, name, base, face, build, weapon, weapon_material,
+## weapon_quality, shield, shield_rim, shield_quality, armour {slot: [piece,
+## metal, quality]}, and the measured price (cost, win, base_win, stamp).
+## Designs saved before quality existed load with every piece at Q0.
 
 const SAVE_PATH := "user://designs.cfg"
 const KEY_PREFIX := "my:"
@@ -30,6 +39,11 @@ const ARMOUR_SLOTS := [
 	{"id": "shins", "name": "Shins", "pieces": ["greaves"]},
 	{"id": "feet", "name": "Feet", "pieces": ["boots"]},
 ]
+
+## The build sliders: strength, agility, toughness (1.0 = an average person).
+const STATS := ["strength", "agility", "toughness"]
+const STAT_MIN := 0.7
+const STAT_MAX := 1.5
 
 ## What metal armour and weapons can be made of, worst first.
 const METALS := ["copper", "bronze", "iron", "steel"]
@@ -81,7 +95,9 @@ static func save_all() -> void:
 
 
 ## Forgets what was loaded, so the next all() reads the file again (tests).
-static func reload() -> void:
+## (Not called reload(): that name is the script's own reload, which would
+## also put save_path back.)
+static func forget_loaded() -> void:
 	_loaded = false
 	_list = []
 
@@ -141,9 +157,36 @@ static func remove(key: String) -> void:
 ## A new design for unit type `base` with that type's usual gear.
 static func standard(base: String, face := 1) -> Dictionary:
 	var d := {"id": 0, "name": "My " + str(Campaign.UNITS[base]["name"]).to_lower(),
-			"base": base, "face": face}
+			"base": base, "face": face, "build": usual_build(base)}
 	apply_standard_gear(d)
 	return d
+
+
+## The middle of a unit type's build: {"strength": 1.15, ...}.
+static func usual_build(base: String) -> Dictionary:
+	var st: Dictionary = UnitTypes.TYPES[base]["stats"]
+	var out := {}
+	for k in STATS:
+		out[k] = (float(st[k][0]) + float(st[k][1])) * 0.5
+	return out
+
+
+## How far a design's soldiers may differ from its build numbers: half the
+## spread of the unit type, so a design with the usual build rolls exactly
+## like the unit type does.
+static func build_spread(base: String, stat: String) -> float:
+	var r: Array = UnitTypes.TYPES[base]["stats"][stat]
+	return (float(r[1]) - float(r[0])) * 0.5
+
+
+## True if a design has its unit type's usual build.
+static func has_usual_build(d: Dictionary) -> bool:
+	var u := usual_build(d["base"])
+	var b: Dictionary = d.get("build", u)
+	for k in STATS:
+		if absf(float(b[k]) - float(u[k])) > 0.004:
+			return false
+	return true
 
 
 ## Gives a design the gear its unit type most often carries: its likeliest
@@ -157,7 +200,10 @@ static func apply_standard_gear(d: Dictionary) -> void:
 			best = w
 	d["weapon"] = best[0]
 	d["weapon_material"] = _likeliest(best[2], "iron")
+	d["weapon_quality"] = 0
 	d["shield"] = ""
+	d["shield_rim"] = ""
+	d["shield_quality"] = 0
 	var sh: Array = t["shield"]
 	if float(sh[0]) >= 0.5 and not WeaponData.WEAPONS[best[0]]["two_handed"]:
 		d["shield"] = _likeliest(sh[1], "")
@@ -170,7 +216,7 @@ static func apply_standard_gear(d: Dictionary) -> void:
 			piece = piece[piece.size() - 1]      # the better of the choices
 		var mats: Dictionary = entry[2] if entry.size() > 2 else {}
 		var slot := slot_of(piece)
-		armour[slot] = [piece, _likeliest(mats, "iron") if ArmorData.ARMOR[piece]["metal"] else ""]
+		armour[slot] = [piece, _likeliest(mats, "iron") if ArmorData.ARMOR[piece]["metal"] else "", 0]
 	d["armour"] = armour
 	d.erase("cost")
 
@@ -208,6 +254,15 @@ static func sanitize(src: Dictionary) -> Dictionary:
 	if not UnitTypes.TYPES.has(base):
 		return {}
 	var d := {"id": int(src.get("id", 0)), "base": base, "face": int(src.get("face", 1))}
+	# Build: the usual one for designs saved before the sliders existed.
+	var build := usual_build(base)
+	var raw_build = src.get("build", {})
+	if raw_build is Dictionary:
+		for k in STATS:
+			var v = raw_build.get(k)
+			if v is float or v is int:
+				build[k] = clampf(float(v), STAT_MIN, STAT_MAX)
+	d["build"] = build
 	var name := str(src.get("name", "")).strip_edges().left(28)
 	d["name"] = name if name != "" else "My " + str(Campaign.UNITS[base]["name"]).to_lower()
 	var w := str(src.get("weapon", ""))
@@ -219,10 +274,14 @@ static func sanitize(src: Dictionary) -> Dictionary:
 	if not allowed.is_empty() and not wm in allowed:
 		wm = "iron" if "iron" in allowed else allowed[0]
 	d["weapon_material"] = wm if w != "" else ""
+	d["weapon_quality"] = _quality(src.get("weapon_quality", 0)) if w != "" else 0
 	var sh := str(src.get("shield", ""))
 	if not ArmorData.SHIELDS.has(sh) or (w != "" and WeaponData.WEAPONS[w]["two_handed"]):
 		sh = ""
 	d["shield"] = sh
+	var rim := str(src.get("shield_rim", ""))
+	d["shield_rim"] = rim if sh != "" and rim in METALS else ""
+	d["shield_quality"] = _quality(src.get("shield_quality", 0)) if sh != "" else 0
 	var armour := {}
 	var raw = src.get("armour", {})
 	if raw is Dictionary:
@@ -239,7 +298,7 @@ static func sanitize(src: Dictionary) -> Dictionary:
 					mat = "iron"
 			else:
 				mat = ""
-			armour[str(slot)] = [piece, mat]
+			armour[str(slot)] = [piece, mat, _quality(e[2] if e.size() > 2 else 0)]
 	d["armour"] = armour
 	# The price is kept with the design, together with a stamp of the rules
 	# it was measured with (a newer game version measures it again).
@@ -249,6 +308,13 @@ static func sanitize(src: Dictionary) -> Dictionary:
 		d["base_win"] = float(src.get("base_win", 0.5))
 		d["stamp"] = rules_stamp()
 	return d
+
+
+## A quality number 0..5 from whatever was saved (anything else is Q0).
+static func _quality(v) -> int:
+	if v is int or v is float:
+		return clampi(int(v), 0, GearQuality.MAX)
+	return 0
 
 
 # ============================================================ soldiers
@@ -261,18 +327,25 @@ static func armour_list(d: Dictionary) -> Array:
 		if e == null:
 			continue
 		var ad: Dictionary = ArmorData.ARMOR[e[0]]
-		out.append({"id": e[0], "material": e[1] if ad["metal"] else ad.get("material", "cloth")})
+		out.append({"id": e[0], "material": e[1] if ad["metal"] else ad.get("material", "cloth"),
+				"quality": int(e[2]) if e.size() > 2 else 0})
 	out.sort_custom(func(a, b): return ArmorData.ARMOR[a["id"]]["layer"] > ArmorData.ARMOR[b["id"]]["layer"])
 	return out
 
 
 ## A soldier for the editor's 3D preview: always the same face for the same
-## design (its "face" number), whatever gear it wears.
+## design (its "face" number), whatever gear it wears, and exactly the
+## design's build.
 static func preview_soldier(d: Dictionary, side := 0) -> Soldier:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(d["face"]) * 7717 + 3
 	var s := UnitFactory.make_design(d, side, rng)
 	s.id = int(d["face"])
+	# Exactly the build on the sliders, so what you set is what you see.
+	var build: Dictionary = d.get("build", usual_build(d["base"]))
+	s.strength = float(build["strength"])
+	s.agility = float(build["agility"])
+	s.toughness = float(build["toughness"])
 	return s
 
 
@@ -281,33 +354,70 @@ static func preview_soldier(d: Dictionary, side := 0) -> Soldier:
 static func weapon_text(d: Dictionary) -> String:
 	if d["weapon"] == "":
 		return "bare hands"
-	return "%s %s" % [MaterialData.MATERIALS[d["weapon_material"]]["name"], WeaponData.WEAPONS[d["weapon"]]["name"]]
+	return Soldier.item_name("weapon", weapon_item(d))
 
 
-static func piece_text(piece_id: String, material: String) -> String:
+static func piece_text(piece_id: String, material: String, quality := 0) -> String:
 	var ad: Dictionary = ArmorData.ARMOR[piece_id]
-	if ad["metal"]:
-		return "%s %s" % [MaterialData.MATERIALS[material]["name"], ad["name"]]
-	return ad["name"]
+	return Soldier.item_name("armour", {"id": piece_id, "material": material if ad["metal"] else ad.get("material", "cloth"),
+			"quality": quality})
+
+
+## "fine round shield with an iron rim" ("" without a shield).
+static func shield_text(d: Dictionary) -> String:
+	if d["shield"] == "":
+		return ""
+	var t := Soldier.item_name("shield", shield_item(d))
+	if d.get("shield_rim", "") != "":
+		t += " with %s rim" % Soldier.with_article(MaterialData.MATERIALS[d["shield_rim"]]["name"])
+	return t
+
+
+## The design's weapon and shield as the items a soldier carries (new).
+static func weapon_item(d: Dictionary) -> Dictionary:
+	return {"id": d["weapon"], "material": d["weapon_material"], "quality": int(d.get("weapon_quality", 0))}
+
+
+static func shield_item(d: Dictionary) -> Dictionary:
+	return {"id": d["shield"], "rim": str(d.get("shield_rim", "")), "quality": int(d.get("shield_quality", 0))}
 
 
 ## "levies with an iron spear, round shield, helm, gambeson"
 static func gear_text(d: Dictionary) -> String:
 	var bits: Array[String] = [weapon_text(d)]
 	if d["shield"] != "":
-		bits.append(ArmorData.SHIELDS[d["shield"]]["name"])
+		bits.append(shield_text(d))
 	for s in ARMOUR_SLOTS:
 		var e = d["armour"].get(s["id"])
 		if e != null:
-			bits.append(piece_text(e[0], e[1]))
+			bits.append(piece_text(e[0], e[1], int(e[2]) if e.size() > 2 else 0))
 	if d["armour"].is_empty():
 		bits.append("no armour")
 	return ", ".join(bits)
 
 
-## One line for the shop: "Levies in: iron spear, round shield, ..."
+## "very strong, quick" for a design whose build isn't the usual one ("" if
+## it is, or if the numbers are too close to average to have a word).
+static func build_text(d: Dictionary) -> String:
+	if has_usual_build(d):
+		return ""
+	var b: Dictionary = d.get("build", usual_build(d["base"]))
+	var words: Array[String] = []
+	for g in [["strength", "very strong", "strong", "weak"], ["agility", "very quick", "quick", "clumsy"],
+			["toughness", "very tough", "tough", "frail"]]:
+		var w := Soldier._grade(float(b[g[0]]), g[1], g[2], g[3])
+		if w != "":
+			words.append(w)
+	return ", ".join(words) if not words.is_empty() else "average build"
+
+
+## One line for the shop: "Levies (strong, quick) with iron spear, round shield, ..."
 static func shop_text(d: Dictionary) -> String:
-	return "%s with %s." % [Campaign.UNITS[d["base"]]["name"], gear_text(d)]
+	var bt := build_text(d)
+	var who: String = Campaign.UNITS[d["base"]]["name"]
+	if bt != "":
+		who += " (%s)" % bt
+	return "%s with %s." % [who, gear_text(d)]
 
 
 # ============================================================ prices
@@ -321,7 +431,10 @@ static func rules_stamp() -> String:
 	if _stamp == "":
 		_stamp = str(hash(var_to_str([ArmorData.ARMOR, ArmorData.SHIELDS, WeaponData.WEAPONS,
 				MaterialData.MATERIALS, UnitTypes.TYPES, UnitTypes.ARMY_MIXES, Campaign.UNITS,
-				DesignRater.DUELS, DesignRater.STEEPNESS, BodyData.parts()])))
+				DesignRater.DUELS, DesignRater.STEEPNESS, BodyData.parts(), QuickTables.TABLES,
+				QuickTables.WOUNDS, HumanAnatomy.TISSUES, HumanAnatomy.PARTS, HumanAnatomy.FUNCTIONS,
+				HumanAnatomy.ACTIVITIES, GearQuality.LEVELS, GearQuality.CONDITION, GearQuality.SHARP_MIN,
+				GearParts.WEAPONS, GearParts.ARMOUR, GearParts.SHIELDS, GearParts.WEAR])))
 	return _stamp
 
 

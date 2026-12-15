@@ -115,4 +115,4 @@ const FISTS := {
 	"name": "bare hands", "skill": "unarmed", "weight": 1.0, "speed": 2, "reach": 1,
 	"two_handed": false,
 }
-const FLESH := {"name": "flesh", "edge": 0.6, "blunt": 1.0, "quality": 1.0}
+const FLESH := {"name": "flesh", "edge": 0.6, "blunt": 1.0}

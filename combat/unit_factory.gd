@@ -65,8 +65,10 @@ static func make(type_id: String, side: int, rng: RandomNumberGenerator) -> Sold
 	return s
 
 
-## Rolls a soldier of one of your own designs (see Designs): build and skills
-## come from the design's unit type, the gear is exactly what the design says.
+## Rolls a soldier of one of your own designs (see Designs): skills come from
+## the design's unit type, the build is rolled close to the design's build
+## numbers, the gear is exactly what the design says (its metal and quality),
+## new. Soldiers of the standard unit types carry ordinary (Q0) gear.
 static func make_design(d: Dictionary, side: int, rng: RandomNumberGenerator) -> Soldier:
 	var t: Dictionary = UnitTypes.TYPES[d["base"]]
 	var s := Soldier.new()
@@ -78,10 +80,11 @@ static func make_design(d: Dictionary, side: int, rng: RandomNumberGenerator) ->
 	s.ruthless = t.get("ruthless", 0.5)
 	s.name = random_name(rng)
 
-	var st: Dictionary = t["stats"]
-	s.strength = _frange(rng, st["strength"])
-	s.agility = _frange(rng, st["agility"])
-	s.toughness = _frange(rng, st["toughness"])
+	# Build: close to the design's numbers (the unit type's usual build if it has none).
+	var build: Dictionary = d.get("build", Designs.usual_build(d["base"]))
+	s.strength = _around(rng, float(build["strength"]), Designs.build_spread(d["base"], "strength"))
+	s.agility = _around(rng, float(build["agility"]), Designs.build_spread(d["base"], "agility"))
+	s.toughness = _around(rng, float(build["toughness"]), Designs.build_spread(d["base"], "toughness"))
 
 	# Trained with whatever weapon the design gives them.
 	var sk: Dictionary = t["skills"]
@@ -90,12 +93,12 @@ static func make_design(d: Dictionary, side: int, rng: RandomNumberGenerator) ->
 	s.skills["shield"] = _irange(rng, sk["shield"])
 	s.skills["unarmed"] = rng.randi_range(0, 2)
 	if d["weapon"] != "":
-		s.weapon = {"id": d["weapon"], "material": d["weapon_material"]}
+		s.weapon = Designs.weapon_item(d)
 		s.skills[WeaponData.WEAPONS[d["weapon"]]["skill"]] = weapon_skill
 		if not WeaponData.WEAPONS[d["weapon"]]["two_handed"] and d["shield"] != "":
-			s.shield = {"id": d["shield"]}
+			s.shield = Designs.shield_item(d)
 	elif d["shield"] != "":
-		s.shield = {"id": d["shield"]}
+		s.shield = Designs.shield_item(d)
 	s.armor = Designs.armour_list(d)
 
 	s.max_blood = 100.0
@@ -133,6 +136,11 @@ static func random_name(rng: RandomNumberGenerator) -> String:
 
 static func _frange(rng: RandomNumberGenerator, r: Array) -> float:
 	return rng.randf_range(float(r[0]), float(r[1]))
+
+
+## A number within `spread` of `centre`.
+static func _around(rng: RandomNumberGenerator, centre: float, spread: float) -> float:
+	return rng.randf_range(centre - spread, centre + spread)
 
 
 static func _irange(rng: RandomNumberGenerator, r: Array) -> int:

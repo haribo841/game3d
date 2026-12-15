@@ -15,12 +15,19 @@ Editor > Manage Export Templates > Download and Install.
 Usage:
     python3 tools/get_export_templates.py             # install the templates
     python3 tools/get_export_templates.py --list      # only list the zip
-    python3 tools/get_export_templates.py --dest DIR  # install somewhere else
+    python3 tools/get_export_templates.py --dest DIR  # under the working directory
+
+For a custom installation, run from a trusted directory and pass a relative
+path, e.g. --dest build/templates. Use --dest . to install in that directory.
 """
+import argparse
 import io
 import os
+from pathlib import Path
+import shutil
 import ssl
 import sys
+import tempfile
 import urllib.request
 import zipfile
 
@@ -130,34 +137,55 @@ class RangeFile(io.RawIOBase):
         return len(data)
 
 
-def main(args):
-    dest = default_dest()
-    if "--dest" in args:
-        dest = args[args.index("--dest") + 1]
-    remote = RangeFile(URL)
-    archive = zipfile.ZipFile(remote)
-    if "--list" in args:
-        for info in archive.infolist():
-            print("%-48s %12d" % (info.filename, info.file_size))
-        return
+def local_destination(value):
+    """Keep custom installs in the working directory, including through links."""
+    root = Path.cwd().resolve()
+    path = Path(value)
+    if not value.strip() or path.anchor or ".." in path.parts or ":" in value:
+        raise argparse.ArgumentTypeError("Use a relative directory without parent references.")
+    dest = (root / path).resolve()
+    if dest != root and root not in dest.parents:
+        raise argparse.ArgumentTypeError("Destination must stay inside the working directory.")
+    return dest
+
+
+def install_template(archive, member, target):
+    # Stage privately on the same filesystem. Only replace a complete file.
+    mode = 0o700 if target.suffix in (".exe", ".x86_64") else 0o600
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+        staged = Path(temp) / target.name
+        with archive.open(member) as src, os.fdopen(os.open(staged, flags, mode), "wb") as dst:
+            shutil.copyfileobj(src, dst, length=1 << 20)
+        staged.replace(target)
+
+
+def install_templates(archive, dest):
     by_name = {os.path.basename(i.filename): i for i in archive.infolist() if not i.is_dir()}
     missing = [w for w in WANTED if w not in by_name]
     if missing:
         raise SystemExit("Not in the templates file: %s" % ", ".join(missing))
-    os.makedirs(dest, exist_ok=True)
+    dest.mkdir(parents=True, exist_ok=True)
     for name in WANTED:
-        target = os.path.join(dest, name)
-        with archive.open(by_name[name]) as src, open(target + ".part", "wb") as dst:
-            while True:
-                chunk = src.read(1 << 20)
-                if not chunk:
-                    break
-                dst.write(chunk)
-        os.replace(target + ".part", target)
-        if not name.endswith((".dat", ".txt")):
-            os.chmod(target, 0o755)
+        target = dest / name
+        install_template(archive, by_name[name], target)
         print("got %-40s %6.1f MB" % (name, os.path.getsize(target) / 1e6))
-    print("Installed in %s (downloaded %.0f MB)" % (dest, remote.fetched / 1e6))
+
+
+def main(args):
+    parser = argparse.ArgumentParser(description="Download Game3D export templates.", allow_abbrev=False)
+    parser.add_argument("--dest", type=local_destination, metavar="DIR",
+                        help="install under the working directory instead of the Godot directory")
+    parser.add_argument("--list", action="store_true", help="list archive contents without installing")
+    options = parser.parse_args(args)
+    with RangeFile(URL) as remote, zipfile.ZipFile(remote) as archive:
+        if options.list:
+            for info in archive.infolist():
+                print("%-48s %12d" % (info.filename, info.file_size))
+            return
+        dest = options.dest or Path(default_dest())
+        install_templates(archive, dest)
+        print("Installed in %s (downloaded %.0f MB)" % (dest, remote.fetched / 1e6))
 
 
 if __name__ == "__main__":

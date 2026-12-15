@@ -87,6 +87,9 @@ func _init(army_a: Array, army_b: Array, seed_value: int, plan := {}) -> void:
 	for s in army_b:
 		soldiers.append(s)
 	count = soldiers.size()
+	# Big battles don't write every wound in each body's history (too many).
+	for s in soldiers:
+		s.body.keeps_history = count <= CombatResolver.HISTORY_MAX_SOLDIERS
 	pos.resize(count)
 	slot.resize(count)
 	_new_pos.resize(count)
@@ -568,6 +571,8 @@ func _first_strike(s: Soldier) -> float:
 func _recovery(s: Soldier) -> float:
 	var wd: Dictionary = s.weapon_def() if s.can_use_weapon() else WeaponData.FISTS
 	var r := float(wd["speed"]) * (1.25 - 0.25 * s.agility)
+	if s.can_use_weapon():
+		r *= sqrt(Gear.load_factor("weapon", s.weapon))   # a heavier metal is a little slower
 	if s.prone:
 		r += 1.0
 	var ticks := maxi(1, int(round(r + rng.randf_range(-0.5, 0.5))))

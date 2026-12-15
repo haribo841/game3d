@@ -170,7 +170,7 @@ func _place_camera(_half_w: float, _half_d: float) -> void:
 
 func _intro_text(armies: Array) -> String:
 	var lv: Dictionary = Campaign.LEVELS[level]
-	return "[color=#e0a44a]Battle %d: %s.[/color] Your %d soldiers against %d. Zoom in close to see the soldiers near the middle of the screen fight in full detail." % [
+	return "[color=#e0a44a]Battle %d: %s.[/color] Your %d soldiers against %d. Zoom in close to see the soldiers nearest the camera fight in full detail." % [
 			level + 1, lv["name"], armies[0].size(), armies[1].size()]
 
 
@@ -183,7 +183,6 @@ func _process(delta: float) -> void:
 		crowd.frame(_idle_clock, 0.0)
 	if phase == Phase.LEVELS:
 		cam.yaw += 3.0 * delta
-	ring.visible = false
 	_update_ghost()
 	_update_labels()
 
@@ -241,7 +240,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				KEY_C:
 					toggle_auto()
 				KEY_P:
-					view.pixel_size = 1 + view.pixel_size % 4
+					view.cycle_pixels()
 				KEY_ESCAPE:
 					if following >= 0:
 						following = -1
@@ -256,7 +255,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				KEY_ENTER, KEY_KP_ENTER:
 					start_fight()
 				KEY_P:
-					view.pixel_size = 1 + view.pixel_size % 4
+					view.cycle_pixels()
 		Phase.LEVELS:
 			if k.keycode == KEY_ESCAPE:
 				_to_menu()
@@ -294,6 +293,7 @@ func _build_preview() -> void:
 	crowd = CrowdRenderer.new()
 	world.add_child(crowd)
 	crowd.setup(fb)
+	FighterModel.warm_up()
 	from_pos = fb.pos.duplicate()
 	to_pos = fb.pos.duplicate()
 	from_yaw = fb.yaw.duplicate()

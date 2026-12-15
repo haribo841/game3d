@@ -1,0 +1,111 @@
+GEAR GRADES - 2026-12-10, 300 quick duels and 100 detailed duels per grade (same opponents for every grade)
+Standard swordsmen win 61.3% of the quick duels; shop price 80 gold. Price = the Armoury's rule.
+
+SWORD (swordsman with his usual gear)
+  grade             price | quick: won  edge  sharp broke | detailed: won  blows land  vs metal: through stopped | edge  sharp broke
+  copper  Q0 ordinary      75 |      55.2%   97%   96%    0 |         53.0%       70%             17%     83% |  97%   96%    0
+  copper  Q1 solid         75 |      55.3%   97%   96%    0 |         54.0%       70%             17%     83% |  97%   96%    0
+  copper  Q2 fine          75 |      55.5%   98%   96%    0 |         55.0%       71%             17%     83% |  98%   96%    0
+  copper  Q3 superior      75 |      56.3%   98%   97%    0 |         54.0%       71%             17%     83% |  98%   97%    0
+  copper  Q4 exceptional   75 |      57.0%   98%   97%    0 |         54.0%       71%             18%     82% |  98%   97%    0
+  copper  Q5 masterwork    75 |      59.0%   98%   97%    0 |         55.0%       72%             18%     82% |  98%   97%    0
+
+  bronze  Q0 ordinary      80 |      62.3%   98%   97%    0 |         55.0%       68%             35%     65% |  98%   97%    0
+  bronze  Q1 solid         80 |      63.0%   98%   97%    0 |         55.0%       69%             35%     65% |  98%   97%    0
+  bronze  Q2 fine          85 |      63.8%   98%   97%    0 |         57.0%       70%             34%     66% |  98%   97%    0
+  bronze  Q3 superior      85 |      64.5%   98%   97%    0 |         56.0%       69%             32%     68% |  98%   97%    0
+  bronze  Q4 exceptional   85 |      64.8%   98%   97%    0 |         57.0%       70%             35%     65% |  98%   97%    0
+  bronze  Q5 masterwork    85 |      66.2%   98%   98%    0 |         55.0%       71%             39%     61% |  98%   98%    0
+
+  iron    Q0 ordinary      85 |      64.0%   98%   97%    0 |         57.5%       70%             33%     67% |  98%   97%    0
+  iron    Q1 solid         85 |      64.7%   98%   97%    0 |         59.5%       71%             35%     65% |  98%   97%    0
+  iron    Q2 fine          85 |      65.3%   98%   97%    0 |         60.5%       71%             34%     66% |  98%   97%    0
+  iron    Q3 superior      85 |      66.2%   98%   97%    0 |         59.5%       71%             33%     67% |  98%   97%    0
+  iron    Q4 exceptional   85 |      66.5%   98%   98%    0 |         60.5%       72%             35%     65% |  98%   97%    0
+  iron    Q5 masterwork    85 |      66.5%   98%   98%    0 |         59.5%       71%             34%     66% |  98%   98%    0
+
+  steel   Q0 ordinary      90 |      69.0%   98%   98%    0 |         65.0%       70%             58%     42% |  98%   97%    0
+  steel   Q1 solid         90 |      69.7%   98%   98%    0 |         65.0%       70%             58%     42% |  98%   98%    0
+  steel   Q2 fine          90 |      69.3%   99%   98%    0 |         66.0%       70%             58%     42% |  98%   98%    0
+  steel   Q3 superior      95 |      71.5%   99%   98%    0 |         64.0%       70%             56%     44% |  99%   98%    0
+  steel   Q4 exceptional   95 |      71.8%   99%   98%    0 |         66.0%       71%             56%     44% |  99%   98%    0
+  steel   Q5 masterwork    95 |      71.8%   99%   98%    0 |         66.0%       71%             55%     45% |  99%   98%    0
+
+MAIL SHIRT (swordsman with his usual gear)
+  grade             price | quick: won  sound  off | detailed: won  blows at it: gap through stopped soaked | sound torn off
+  copper  Q0 ordinary      80 |      60.3%    98%    0 |         57.5%           8%     57%      8%     27% |   98%    0   0
+  copper  Q1 solid         80 |      60.3%    98%    0 |         57.5%           8%     57%      8%     27% |   98%    0   0
+  copper  Q2 fine          80 |      60.3%    98%    0 |         57.5%           7%     57%      9%     27% |   98%    0   0
+  copper  Q3 superior      80 |      60.3%    98%    0 |         57.5%           8%     57%      9%     27% |   98%    0   0
+  copper  Q4 exceptional   80 |      61.0%    98%    0 |         57.5%           6%     58%      8%     28% |   98%    0   0
+  copper  Q5 masterwork    80 |      61.0%    98%    0 |         57.5%           6%     58%      8%     28% |   99%    0   0
+
+  bronze  Q0 ordinary      80 |      62.7%    98%    0 |         57.5%           8%     54%     11%     27% |   98%    0   0
+  bronze  Q1 solid         80 |      62.7%    98%    0 |         57.5%           8%     54%     11%     27% |   98%    0   0
+  bronze  Q2 fine          80 |      62.7%    98%    0 |         57.5%           7%     54%     12%     27% |   98%    0   0
+  bronze  Q3 superior      80 |      63.0%    98%    0 |         57.5%           7%     54%     12%     27% |   98%    0   0
+  bronze  Q4 exceptional   80 |      63.0%    98%    0 |         57.5%           6%     56%     11%     27% |   99%    0   0
+  bronze  Q5 masterwork    80 |      63.0%    99%    0 |         57.5%           5%     56%     11%     27% |   99%    0   0
+
+  iron    Q0 ordinary      85 |      64.0%    98%    0 |         57.5%           8%     51%     14%     27% |   98%    0   0
+  iron    Q1 solid         85 |      64.0%    98%    0 |         57.5%           8%     51%     14%     27% |   98%    0   0
+  iron    Q2 fine          85 |      64.0%    98%    0 |         57.5%           7%     51%     15%     27% |   98%    0   0
+  iron    Q3 superior      85 |      64.3%    99%    0 |         57.5%           7%     50%     16%     27% |   99%    0   0
+  iron    Q4 exceptional   85 |      64.3%    99%    0 |         57.5%           6%     51%     16%     27% |   99%    0   0
+  iron    Q5 masterwork    85 |      64.3%    99%    0 |         57.5%           6%     51%     16%     27% |   99%    0   0
+
+  steel   Q0 ordinary      85 |      65.8%    98%    0 |         60.0%           8%     46%     20%     27% |   99%    0   0
+  steel   Q1 solid         85 |      65.8%    99%    0 |         60.0%           8%     46%     20%     27% |   99%    0   0
+  steel   Q2 fine          85 |      65.8%    99%    0 |         60.0%           7%     46%     20%     27% |   99%    0   0
+  steel   Q3 superior      85 |      66.3%    99%    0 |         59.0%           7%     46%     21%     26% |   99%    0   0
+  steel   Q4 exceptional   85 |      66.3%    99%    0 |         59.5%           6%     47%     21%     26% |   99%    0   0
+  steel   Q5 masterwork    85 |      66.3%    99%    0 |         59.5%           6%     48%     21%     26% |   99%    0   0
+
+BREASTPLATE over a gambeson (swordsman, no mail shirt)
+  grade             price | quick: won  sound  off | detailed: won  blows at it: gap through stopped soaked | sound torn off
+  copper  Q0 ordinary      85 |      64.7%    95%    0 |         63.0%          29%     28%     22%     22% |   95%    0   0
+  copper  Q1 solid         85 |      64.7%    95%    0 |         64.0%          27%     26%     21%     25% |   95%    0   0
+  copper  Q2 fine          85 |      64.7%    95%    0 |         65.0%          26%     27%     21%     26% |   95%    0   0
+  copper  Q3 superior      85 |      65.0%    95%    0 |         65.0%          25%     27%     20%     27% |   96%    0   0
+  copper  Q4 exceptional   85 |      64.7%    96%    0 |         65.0%          23%     27%     20%     29% |   96%    0   0
+  copper  Q5 masterwork    85 |      65.0%    96%    0 |         65.5%          21%     28%     22%     30% |   96%    0   0
+
+  bronze  Q0 ordinary      85 |      66.7%    96%    0 |         64.5%          28%     18%     34%     20% |   96%    0   0
+  bronze  Q1 solid         85 |      66.7%    96%    0 |         65.5%          25%     17%     35%     23% |   96%    0   0
+  bronze  Q2 fine          85 |      66.7%    96%    0 |         66.0%          25%     17%     34%     25% |   96%    0   0
+  bronze  Q3 superior      85 |      67.3%    97%    0 |         66.0%          23%     17%     34%     26% |   96%    0   0
+  bronze  Q4 exceptional   85 |      67.3%    97%    0 |         66.0%          22%     16%     34%     28% |   96%    0   0
+  bronze  Q5 masterwork    85 |      67.3%    97%    0 |         66.5%          20%     16%     35%     28% |   97%    0   0
+
+  iron    Q0 ordinary      85 |      67.3%    97%    0 |         64.5%          28%     12%     40%     20% |   96%    0   0
+  iron    Q1 solid         85 |      67.3%    97%    0 |         65.5%          25%     11%     40%     23% |   96%    0   0
+  iron    Q2 fine          85 |      67.3%    97%    0 |         66.0%          25%     11%     40%     25% |   96%    0   0
+  iron    Q3 superior      85 |      67.3%    97%    0 |         66.0%          23%     11%     40%     26% |   97%    0   0
+  iron    Q4 exceptional   85 |      67.3%    97%    0 |         66.0%          22%     11%     40%     28% |   97%    0   0
+  iron    Q5 masterwork    85 |      67.3%    97%    0 |         66.5%          20%     11%     41%     28% |   97%    0   0
+
+  steel   Q0 ordinary      90 |      70.8%    97%    0 |         64.5%          30%      2%     48%     20% |   97%    0   0
+  steel   Q1 solid         95 |      71.2%    98%    0 |         65.5%          27%      2%     48%     24% |   97%    0   0
+  steel   Q2 fine          95 |      71.3%    98%    0 |         66.0%          26%      2%     47%     25% |   97%    0   0
+  steel   Q3 superior      95 |      71.3%    98%    0 |         66.0%          25%      2%     48%     26% |   98%    0   0
+  steel   Q4 exceptional   95 |      71.7%    98%    0 |         66.0%          23%      2%     47%     28% |   98%    0   0
+  steel   Q5 masterwork    95 |      71.7%    98%    0 |         66.5%          21%      2%     48%     29% |   98%    0   0
+
+SUMMARY - the spec's example and the bronze-or-steel question
+  sword  bronze Q5: 85 gold, quick 66% / detailed 55%; iron Q0: 85 gold, quick 64% / detailed 57%; steel Q0: 90 gold, quick 69% / detailed 65%; steel Q5: 95 gold, quick 72% / detailed 66%
+         range: copper Q0 75 gold (55%) .. steel Q5 95 gold (72%)
+  mail   bronze Q5: 80 gold, quick 63% / detailed 57%; iron Q0: 85 gold, quick 64% / detailed 57%; steel Q0: 85 gold, quick 66% / detailed 60%; steel Q5: 85 gold, quick 66% / detailed 60%
+         range: copper Q0 80 gold (60%) .. steel Q5 85 gold (66%)
+  plate  bronze Q5: 85 gold, quick 67% / detailed 66%; iron Q0: 85 gold, quick 67% / detailed 64%; steel Q0: 90 gold, quick 71% / detailed 64%; steel Q5: 95 gold, quick 72% / detailed 66%
+         range: copper Q0 85 gold (65%) .. steel Q5 95 gold (72%)
+
+SERIES - 10 quick fights in a row with the same kit, 120 series per kit (same opponents with and without repairs)
+  kit                    price | fight 5: repaired  worn  (worn kit is sound) | fight 10: repaired  worn  (worn kit is sound)  lost
+  plate bronze Q5          85 |                63%   62%                86% |                 65%   60%                70%     0
+  plate iron Q0            85 |                63%   62%                84% |                 64%   59%                67%     0
+  plate steel Q0           90 |                68%   66%                88% |                 68%   62%                75%     0
+  sword bronze Q5          85 |                65%   62%     92%, sharp 89% |                 60%   60%     84%, sharp 76%     0
+  sword iron Q0            85 |                61%   60%     90%, sharp 85% |                 59%   57%     80%, sharp 70%     0
+  sword steel Q0           90 |                67%   66%     92%, sharp 89% |                 65%   64%     84%, sharp 76%     0
+
+Done in 114 s.

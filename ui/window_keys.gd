@@ -1,6 +1,11 @@
 extends Node
 ## Loaded in every scene (see Autoload in the project settings):
-## F11 or Alt+Enter switches between a window and full screen.
+## puts the window in the size and mode saved in the Options (GameSettings),
+## and F11 or Alt+Enter switches between a window and full screen.
+
+
+func _ready() -> void:
+	GameSettings.apply_window.call_deferred(get_window())
 
 
 func _input(event: InputEvent) -> void:
@@ -8,6 +13,5 @@ func _input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	if k.keycode == KEY_F11 or (k.keycode == KEY_ENTER and k.alt_pressed):
-		var w := get_window()
-		w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		GameSettings.toggle_fullscreen(get_window())
 		get_viewport().set_input_as_handled()

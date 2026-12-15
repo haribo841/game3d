@@ -1,4 +1,4 @@
-# Game3D: the autobattler demo (Step 5, with the Armoury)
+# Game3D: the autobattler demo (Step 6, with the Armoury, the character sheet and gear quality)
 
 A small autobattler with Quake-style graphics. You get gold, buy regiments of
 soldiers, place them on your side of a field and press **Fight**. Then you
@@ -12,6 +12,62 @@ New: the **Armoury**, a character editor. Pick who your soldiers are, then
 their weapon, shield and every piece of armour (and whether it's copper,
 bronze, iron or steel), and watch the 3D fighter put it on. Each design gets a
 fair campaign price and joins the campaign shop as a regiment of your own.
+Sliders set how strong, quick and tough the soldiers are, and the body shows
+it: strong soldiers get broad shoulders and thick arms, tough ones a thick
+neck and a heavy middle, quick ones are leaner and longer-legged.
+
+Also new: an **Options** screen in the menu for the window size or full
+screen, how chunky the pixels are, and whether the camera turns by itself.
+
+Newest: **a full body for every person** (stage 1 of the full character
+model). Each soldier now has a real human body: 79 parts down to every finger,
+toe, tooth, eye and organ, each made of its own tissues (skin, muscle,
+tendons, nerves, vessels, bone...). The combat dice cut and break those
+tissues, and what the person can still do (grip a weapon, walk, see, do fine
+handwork) is worked out from them. The **Character sheet** shows it all:
+click a part, cut off a finger, and watch the precision grip of that hand
+drop while the other hand stays whole. See `docs/BODY_MODEL.md`.
+
+Newest of all: **textures 1024 x 512** (stage 3 of "Docelowy model
+postaci"). The shared sheet every soldier is painted from is now twice as
+sharp, with the field sizes of Dominika's table (face 64 x 64, breastplate
+128 x 128, blade 32 x 96...), and its mask also says how rough and how
+metallic each pixel is and how strongly it takes the soldier's colours, so
+metal catches the light. Eyes and ears have shared fields of their own, the
+belly and seat have a back, bare feet have soles. Further away the game reads
+smaller copies of the sheet (512 x 256, 256 x 128, 128 x 64), and the mask's
+copies never mix skin with metal. Cut faces (bone, flesh, metal, wood, now
+also leather and cloth) moved to the small 256 x 256 atlas with the wound
+marks. All three textures take 4.25 MiB (5.67 MiB with the copies). See
+`docs/TEXTURES.md`.
+
+Before that: **injuries in 3D and the cutting rules** (stage 2 of
+"Docelowy model postaci"). Wounds now leave marks on the body and on armour
+(cuts, gashes, bruises, dents, holes), a lost finger leaves a stump, a hurt leg
+limps and a useless arm hangs. A cut-off limb is cut where the dice said only
+when Dominika's rules allow it (big enough on screen, few enough triangles, room
+in the frame); otherwise it comes off at the joint. Every soldier keeps an
+injury record, so zooming out and back in shows the same cut, the same
+cross-section and the same lost gear, and nothing falls twice. In battles,
+debris follows the rules too (32 moving pieces, then shared drawing). See
+`docs/INJURIES_3D.md`.
+
+Before that: **the target 3D model with levels of detail** (stage 1 of
+"Docelowy model postaci"). Close up, a soldier now has a real face (eyes,
+ears, nose, jaw, hair or a beard), hands with a thumb and four fingers that
+can each be cut off, and armour as solid plates, helmets, bracers, gauntlets,
+greaves and boots. Further away the same soldier is drawn simpler, in four
+levels (LOD0 568 triangles for the body, LOD1 288, LOD2 192, LOD3 72), each
+exactly by Dominika's tables. See `docs/MODEL_LOD.md`.
+
+Latest: **gear quality and wear** (steps 1 and 2 of "Gradacja ekwipunku").
+Every weapon, shield and armour piece now has a quality from Q0 (ordinary)
+to Q5 (masterwork) besides its metal, and fights wear it down part by part:
+plates dent, mail loses rings, straps snap and the breastplate falls off,
+edges go dull, blades and hafts break, shields splinter. The Armoury has a
+quality list for every piece. See `docs/GEAR_QUALITY.md`, and
+`docs/GEAR_GRADES.txt` for how 72 versions of a sword, a mail shirt and a
+breastplate compare.
 
 The earlier steps are still in the menu: the quick battle (any two armies of
 up to 1500 a side), the duel arena, blade mode and the text combat simulator.
@@ -25,13 +81,14 @@ up to 1500 a side), the duel arena, blade mode and the text combat simulator.
    **More info**, then **Run anyway**. It only asks once.
 
 That's all: no installer, no Godot needed. Press **F11** (or Alt+Enter) to
-switch between a window and full screen.
+switch between a window and full screen, or pick it in **Options**.
 
 Your campaign progress and your last army for each battle are saved by
 themselves in `%APPDATA%\Game3D\campaign.cfg` (paste `%APPDATA%\Game3D`
 into the address bar of a File Explorer window to find it). Delete that file,
 or press **Start over** in the campaign, to begin again. Your Armoury designs
 are saved next to it, in `designs.cfg`; delete that file to forget them all.
+The Options are in `settings.cfg` in the same folder.
 
 The game needs a graphics card that does OpenGL 3.3, which almost every PC
 from the last ten years has.
@@ -66,7 +123,27 @@ from the last ten years has.
 | **Watch a duel** | Red against Blue in the arena. The fight is rolled with the Step 1 dice, then acted out in 3D. |
 | **Blade mode** | Three standing targets, crates, a barrel and a straw dummy. Drag the mouse to cut through anything. |
 | **Combat simulator (text)** | The Step 1 fight-log screen, unchanged (duels, skirmishes, big battles, tuning). |
+| **Character sheet** | A person's card: their whole body, every wound, and what they can still do (see below). |
+| **Options** | Screen size, full screen, pixel size and the turning camera (see below). |
 | **Quit** | Closes the game. |
+
+## Options
+
+Every change is used straight away and saved for next time. The arena behind
+the panel shows the pixel size and the turning camera as you change them.
+
+| Option | What it does |
+|---|---|
+| **Display** | **Window** or **Full screen**. **F11** (or Alt+Enter) switches too, anywhere in the game. |
+| **Resolution** | In a window: the window's size. In full screen: the size the game is drawn at, stretched to fill your monitor. **Monitor** uses your monitor's own size (the sharpest; in a window it maximises the window); a smaller size makes buttons and text bigger and runs faster on a slow PC. |
+| **Pixels: Arena, menu, Armoury** | How big each game pixel is on screen in the menu, the duel arena, the Armoury and blade mode: 1 is sharp, 6 is very chunky (3 at first). |
+| **Pixels: Battlefield** | The same for the quick battle and the campaign (2 at first, so far-away soldiers stay readable). |
+| **Camera turns by itself** | In the menu, the duel arena and the Armoury the camera slowly circles the fighters when you leave the mouse alone for 3 seconds. Untick it to keep the camera still. |
+| **Turn speed** | How fast it circles (0.25x to 3x). |
+| **Defaults** | Puts every option back as it was at first. |
+
+The **P** key and the **Pixels** buttons in the other screens change the pixel
+size too, and the Options remember it.
 
 ## The campaign
 
@@ -96,15 +173,15 @@ army may stand.
 | Levies | 30 | 75 | Cheap and many, but untrained. |
 | Spearmen | 20 | 90 | Long reach: they strike first. |
 | Swordsmen | 20 | 80 | Mail and shields; the all-rounders. |
-| Axemen | 20 | 75 | Strong, light armour; axes cut limbs off. |
+| Axemen | 20 | 70 | Strong, light armour; axes cut limbs off. |
 | Macemen | 20 | 75 | Maces and hammers get through armour. |
 | Cutthroats | 20 | 70 | Quick and hard to hit, hardly any armour. |
-| Berserkers | 15 | 60 | Huge and fearless, no armour. |
-| Knights | 10 | 95 | Steel from head to toe, the best fighters, few. |
+| Berserkers | 15 | 55 | Huge and fearless, no armour. |
+| Knights | 10 | 85 | Steel from head to toe, the best fighters, few. |
 
 The prices were measured, not guessed: a test lets every unit type fight the
-same mixed army and counts how many it takes to win (64 knights, 148
-swordsmen or 234 levies), so a regiment's price matches how much it helps.
+same mixed army and counts how many it takes to win (66 knights, 142
+swordsmen or 224 levies), so a regiment's price matches how much it helps.
 Some units still do better against some enemies (try macemen against the
 knights of battle 7).
 
@@ -124,8 +201,9 @@ medal, and your losses, with **Next battle**, **Change army**, **Watch again**
 and **All battles**.
 
 Each new try rolls new dice, so the same army can win one time and lose the
-next if the fight is close. Where you look matters a little too: soldiers in
-the detail zone get the detailed dice instead of the quick tables.
+next if the fight is close. Where you look matters a little too: soldiers
+close to the camera (drawn in full) get the detailed dice instead of the
+quick tables.
 
 ## The Armoury (the character editor)
 
@@ -138,54 +216,92 @@ away. Right-drag to turn the camera around him, the mouse wheel zooms.
    **Copy** copies the one you are on, **Delete** removes it (click twice).
    Click a name in the list to open that design.
 2. **Name**: type any name. It's what the campaign shop calls the regiment.
-3. **Soldiers**: who wears the gear. This picks their build and training
-   (strength, weapon skill, dodging) and how many there are in a regiment
+3. **Soldiers**: who wears the gear. This picks their training (weapon
+   skill, dodging), their usual build, and how many there are in a regiment
    (30 levies, 20 swordsmen, 10 knights...). Gear doesn't teach anyone to fight:
    levies in full steel are much harder to hurt, but still fight like farmers.
-4. **Gear** (right): one list per slot. First the weapon and its metal, then
+   Picking another unit type also puts the build sliders back to its usual build.
+4. **Build**: three sliders, from 0.70 to 1.50 (1.00 is an average person).
+   They change the fight and the body you see:
+
+   | Slider | In a fight | On the body |
+   |---|---|---|
+   | **Strength** | harder blows: more broken bones and deeper cuts, also through armour | broad shoulders, a deep chest, thick arms |
+   | **Agility** | dodges more often and strikes sooner | leaner and longer-legged (taller) |
+   | **Toughness** | stands more pain before giving up or fainting | a thick neck, a heavy middle, thick legs |
+
+   The number turns green above the unit type's usual build and red below it;
+   **Usual build** puts it back. The fighter shown has exactly these numbers;
+   in battle each soldier of the regiment is rolled a little around them (as
+   much as the unit type usually varies), so a regiment still doesn't look
+   copy-pasted. Stronger soldiers cost more in the campaign: the price is
+   measured again after every change. In the shop a design with an unusual
+   build says so, e.g. "Swordsmen (very strong, quick) with ...".
+5. **Gear** (right): one list per slot. First the weapon and its metal, then
    the shield, then the armour from head to feet. Metal pieces have a second
-   list: copper, bronze, iron or steel (steel protects best). Pick **none** to
-   take a piece off. Hover over a piece in an open list to see what it stops.
+   list: copper, bronze, iron or steel (steel protects best). The last list
+   on each line is the **quality**, Q0 (ordinary) to Q5 (masterwork): better
+   work lasts longer (up to 1.35 times), and adds a little where it counts (a
+   weapon misses less, armour leaves fewer gaps, a shield blocks more; at most
+   5 percentage points). The shield's second list is its rim: none, or a metal
+   rim that takes half of the wear. **all:** at the top gives every piece one
+   quality. Pick **none** to take a piece off. Hover over a piece in an open list to see what it stops.
    Weapons marked "2 hands" leave no hand free for a shield, so the shield
    list goes grey.
-5. **Give them their usual gear** puts back what that unit type normally
+6. **Give them their usual gear** puts back what that unit type normally
    carries.
 
 Everything is saved by itself as you click (a small green "saved" flashes).
 
 Under the gear, the bars show how much cutting force the armour stops on each
 part of the body (on average, counting the gaps), and the line below sums up
-the whole body and how much the armour slows dodging down. The weapon line at
-the bottom says what kind of blows the weapon deals, its reach and how fast
-it is.
+the whole body and how much the armour slows dodging down. The info line under
+the lists tells the picked piece's quality, weight and how many points each
+of its parts can take. The weapon line at the bottom says what kind of blows
+the weapon deals, its reach, how fast it is and its weight (heavier copper
+recovers a little slower).
+
+**Wear**: in battle every blow wears the gear it meets. Each part has points
+(more for better metal and better work); at 70 % and 30 % left it works a
+little worse (85 %, then 60 %), and at 0 it is gone: a torn spot leaves that
+part of the body bare, snapped straps make the piece fall off, a broken blade
+or haft leaves the soldier with his fists, a split board ends the shield.
+Edges also go dull, separately. The duel log says it in grey ("Bran's steel
+breastplate is dented at the chest"), the battle report and the character
+sheet list what is worn. Designs and shop regiments always start new.
 
 **Campaign price** (bottom left): after every change, 300 of your soldiers
 fight practice duels against soldiers of a mixed army, which takes about a
 second. The standard soldiers of the same type fight the very same duels, and
 the price goes up or down from the shop price by how much better or worse your
 design did. So the usual gear costs about the shop price, levies in full steel
-cost about three times as much, and knights in rags almost nothing.
+cost about two and a half times as much, and knights in rags almost nothing.
 
 The pricing rule was checked against real field battles, the same way the shop
 prices were measured (how many soldiers it takes to beat a mixed army of 150):
 
 | Design | Armoury price | Real battles say |
 |---|---|---|
-| Levies in full steel (spear, kite shield, helm, mail, breastplate, vambraces, leggings, greaves) | 255 | 207 |
-| Knights in rags (wooden club, no armour) | 20 | 18 |
-| Swordsmen in plate (steel sword, kite shield, great helm, mail, breastplate) | 125 | 123 |
-| Berserkers in mail (steel great axe, iron helm and mail shirt) | 65 | 66 |
-| Cutthroats with spears (spear, round shield, leather jerkin) | 105 | 108 |
-| Levies with copper hatchets and nothing else | 60 | 45 |
+| Levies in full steel (spear, kite shield, helm, mail, breastplate, vambraces, leggings, greaves) | 185 | 200 |
+| Knights in rags (wooden club, no armour) | 25 | 22 |
+| Swordsmen in plate (steel sword, kite shield, great helm, mail, breastplate) | 120 | 118 |
+| Berserkers in mail (steel great axe, iron helm and mail shirt) | 55 | 65 |
+| Cutthroats with spears (spear, round shield, leather jerkin) | 85 | 106 |
+| Levies with copper hatchets and nothing else | 60 | 46 |
 
-Where the rule is off, it errs on the dear side, so the Armoury can't be used
-to buy strength for less than it's worth.
+Measured again with gear quality and wear (December 2026): levies in steel,
+knights in rags and swordsmen in plate land within about 10% of what real
+battles say. The furthest off are cutthroats with spears (about 20% cheaper
+than their worth), berserkers in mail (15% cheap) and levies with copper
+hatchets (priced dear). The practice duels see big changes of gear a little
+less sharply than real battles do.
 
 | Button | What it does |
 |---|---|
 | **Swing** (or **Space**) | Shows one of the weapon's attacks. Click again for its next attack. |
 | **Block** | A shield block, or a parry if there is no shield. |
 | **New face** | Another face for the fighter shown here. In battle every soldier gets his own face, colours and build anyway. |
+| **LOD** (or **L**) | Shows the fighter at the next level of detail (LOD0 close up, LOD1, LOD2, LOD3 very far away) with his number of triangles. |
 | **Try in a duel** | Opens the duel arena: one of your soldiers against a random soldier. The duel's **Armoury** button brings you back. |
 | **Menu** / **Back to the campaign** (or **Esc**) | Leaves the Armoury. |
 
@@ -196,10 +312,11 @@ with "yours:"), so you can also put two of your designs against each other.
 
 The battle starts as soon as the scene opens: Red at the front, Blue across
 the field. The regiments march towards each other, charge when they are about
-11 metres apart, and then every soldier picks an opponent and fights. The
-yellow ring on the ground shows the "detail zone": up to 16 soldiers inside it
-are drawn in full, and the fight log at the bottom left tells you what the
-dice decided for them.
+11 metres apart, and then every soldier picks an opponent and fights. Up to
+16 soldiers closest to the camera (about 7 m or nearer) are drawn in full
+(LOD0), the next up to 64 a little simpler (LOD1), and everyone further away
+simpler still (LOD2, LOD3). The fight log at the bottom left tells you what
+the dice decided for the soldiers drawn in full.
 
 | Control | What it does |
 |---|---|
@@ -207,12 +324,12 @@ dice decided for them.
 | **Q / E** | Turn the camera. |
 | Right mouse drag | Look around (turn and tilt). |
 | Middle mouse drag | Move the camera. |
-| Mouse wheel | Zoom in and out. Zoom in close for the full-detail fighters (the ring disappears when you are too far away). |
+| Mouse wheel | Zoom in and out. Zoom in close for the full-detail fighters. |
 | Left click on a soldier | Follow him. A card at the top left shows his name, gear and wounds. Click the ground or press **Esc** to stop. |
 | **Auto camera** (or **C**) | The camera flies to where the fighting is thickest or where a limb just came off, and slowly circles it. |
 | **Pause** (or **Space**) | Stops and restarts the battle. |
 | **x½ x1 x2 x4** | Battle speed. |
-| **Pixels** (or **P**) | How chunky the pixels are. |
+| **Pixels** (or **P**) | How chunky the pixels are (1 to 6; remembered, also in **Options**). |
 | **New battle...** | Pick the size and the units of each army and the seed, then press **Start battle**. |
 | **Replay** (or **R**) | The same battle again from the start. |
 | **N** | A new random battle with the same armies. |
@@ -220,7 +337,8 @@ dice decided for them.
 
 Along the top: how many soldiers of each side are still fighting, the battle
 clock, and below that how many are down (wounded on the ground) or dead, how
-many limbs were cut off, and how many soldiers are in full detail right now.
+many limbs were cut off, and how many soldiers are drawn at each level of
+detail right now (LOD0 / LOD1 / LOD2 / LOD3).
 When one side has nobody left fighting, a banner shows the winner, the
 losses, and the three soldiers with the most kills.
 
@@ -244,13 +362,38 @@ cut.
 | **Replay** (or **R**) | Plays the same fight again from the start. |
 | **Pause** (or **Space**) | Stops and restarts the action. |
 | **x½ x1 x2 x4** | Playback speed. |
-| **Pixels** | Changes how chunky the pixels are (the retro look). |
+| **Pixels** | Changes how chunky the pixels are (the retro look; remembered, also in **Options**). |
 | Right mouse drag | Turns the camera around the fighters. |
 | Mouse wheel | Zooms in and out. |
 | **Menu** (or **Esc**) | Back to the menu. |
 
 When the fight ends, a banner shows who won and each soldier's wounds.
 The two cards at the top show blood, pain and lost limbs as the fight goes.
+**Health cards** on the banner opens both fighters' character sheets, with
+every wound the fight gave them; Back brings you to the same fight again.
+
+## The character sheet (body and health)
+
+Open it from the menu (**Character sheet**, three random people) or after a
+duel (**Health cards**, the two fighters). Everything here is for trying
+things out: nothing you do on this screen changes a campaign or a saved game.
+
+| Part of the screen | What it does |
+|---|---|
+| **Body / Skeleton / Organs / Nerves** | What the body map shows. Nerves shows how well the brain's signal reaches each part: cut the spinal cord and everything below it turns red. |
+| The body map | The person facing you (their right side is on your left), with close-ups of the head, hands and feet. Green is healthy, yellow hurt, red badly hurt, a dashed outline lost. Click a part to pick it. |
+| Middle panel | The picked part: its tissues from the outside in, each with a slider (100% healthy, 0% destroyed), **Cut off** and **Heal**, what it takes part in, and what happened to it. At the bottom: pain, tiredness, fever and blood today. |
+| **Why** | Click any bar on the right and it says what lowers it, down to the tissue, for example "lost right index finger". The underlined words are links. |
+| **Limited now** | Everything that doesn't work fully, worst first. |
+| **What they can do** | Walking, running, fighting with one or two hands, holding a shield, heavy work, fine handwork and more, from 0 to 100%. "can't" means a minimum isn't met (a weapon needs a power grip of at least 55%). |
+| **Body functions** | Power and precision grip, arm and leg movement, balance, sight, breathing and the rest, with R and L bars for the two sides. |
+| **Overall health** | One number for the whole person, at the top. |
+| **New person** / **Reset body** | Someone new (with their own past: old breaks, lost teeth, a weak eye...), or undo everything you tried. |
+| Tabs | **Profile** (who they are, build, health in short), **History** (everything that happened to their body), **Skills** and **Equipment** (a fighter's skills and gear). Trades, belongings and **Relations** come with stage 3. |
+
+Try this: pick the right index finger, press **Cut off**, then click the
+"precision grip" R bar. It drops to 70% while the L bar stays at 100%, and the
+Why box says why.
 
 ## Blade mode
 
@@ -261,7 +404,7 @@ The two cards at the top show blood, pain and lost limbs as the fight goes.
 | Mouse wheel | Zooms in and out. |
 | **Space** | Slow motion on and off. |
 | **R** | New targets. |
-| **P** | Pixel size. |
+| **P** | Pixel size (remembered, also in **Options**). |
 | **Esc** | Back to the menu. |
 
 Pieces can be cut again after they fall, as many times as you like.
@@ -276,13 +419,16 @@ the text simulator. Then the scene plays the events back:
 - The hit body part decides the flinch (head, body, arm, leg).
 - A severed limb is cut along a plane through that limb, tilted by the rolled
   angle, at the rolled spot along the limb. The piece falls with physics and the
-  stump keeps bleeding.
+  stump keeps bleeding. (In a battle the cutting rules may take it off at the
+  joint instead, see `docs/INJURIES_3D.md`.)
+- Wounds that take nothing off leave marks on the body or the armour, and a
+  hurt leg or arm changes how he stands.
 - Falling, passing out, dying and dropping a weapon or shield are all acted out.
 
 In the battle it works the same way, one quarter second at a time: the army
 simulation runs a step ahead of what you see, and every blow it rolls is acted
-out a moment later, by a full fighter inside the detail zone or by a crowd
-figure outside it (crowd figures swing, fall, sit, lose limbs and drop their
+out a moment later, by a full fighter close to the camera or by a crowd
+figure further away (crowd figures swing, fall, sit, lose limbs and drop their
 weapons too, just more simply).
 
 `docs/COMBAT_RULES.md` has the details (section 8 is about the duel in 3D,
@@ -296,8 +442,14 @@ section 9 about armies).
 | Medal limits, what the campaign screens say | `scenes/campaign.gd` |
 | Combat rules and numbers | the `data/` folder (see `docs/COMBAT_RULES.md`) |
 | Soldier looks: skin, hair, team colours, which armour shows | `fighter/fighter_look.gd` |
+| How strength, agility and toughness change the body | `shape_of()` in `fighter/fighter_look.gd` |
+| The build sliders' range | `STAT_MIN` and `STAT_MAX` at the top of `data/designs.gd` |
+| The Options: their defaults, ranges and the resolution list | `ui/game_settings.gd` (the screen itself is `scenes/options.gd`) |
 | The Armoury screen | `scenes/armoury.gd` |
 | The Armoury's armour slots and metals | `ARMOUR_SLOTS` and `METALS` at the top of `data/designs.gd` |
+| Quality levels: durability, bonus, work time, trade value; condition steps; sharpness | `data/gear_quality.gd` (see `docs/GEAR_QUALITY.md`) |
+| What each weapon, shield and armour piece is made of (parts, points, weight) and how fast blows wear them | `data/gear_parts.gd` (`WEAR` at the bottom) |
+| Metals: edge, armour, durability, weight, hardness | `data/material_data.gd` |
 | How the Armoury prices a design (how many practice duels, how steep) | `combat/design_rater.gd` (then run `tests/price_designs.gd -- field` to check against real battles) |
 | Body proportions and joints | the `JOINTS` and `PARTS` lists at the top of `fighter/fighter_model.gd` |
 | Swing, block and fall poses | `fighter/poses.gd` (angles in degrees, one line per pose) |
@@ -306,7 +458,11 @@ section 9 about armies).
 | Army sizes and unit choices in the battle menu | `SIZES` and `MIXES` at the top of `scenes/battle.gd` |
 | The mixed armies | `ARMY_MIXES` at the bottom of `data/unit_types.gd` |
 | How regiments line up, march and charge; walking speed; fighting distance | the numbers at the top of `combat/field_battle.gd` |
-| Size of the detail zone and how many soldiers get full detail | `DETAIL_RADIUS` and `DETAIL_MAX` at the top of `scenes/battle.gd` |
+| When a soldier is drawn at which level of detail, and how many at most | `data/lod_rules.gd` (see `docs/MODEL_LOD.md`) |
+| Wound marks, the cutting rules, limping, debris limits | see the table in `docs/INJURIES_3D.md` |
+| The textures: field sizes, roughness and metal per material, how shiny metal looks | `tools/make_textures.py` (`PROPS`, then run it) and `metal_amount` in `fighter/atlas.gdshaderinc` (see `docs/TEXTURES.md`) |
+| The shapes of the body parts (close up and middle distance) | `fighter/body_models.gd` |
+| Armour plates, helmets, bracers, gauntlets, greaves and boots | `fighter/armour_models.gd` |
 | The field, trees, rocks, hills, sky and fog | `army/battlefield.gd` |
 | Blood and sparks | `fx/effects.gd` |
 
@@ -314,17 +470,27 @@ The pixel textures are made by `tools/make_textures.py`, which cuts the face,
 tunic, trousers, boots and hatchet straight out of `art/concept_levy.jpg` and
 draws the rest in the same style. You don't need to run it: the finished
 textures are already in `art/textures/`. If you ever want to, it needs Python 3
-with numpy and Pillow (`python tools/make_textures.py`).
+with numpy and Pillow (`python tools/make_textures.py`), and then open the
+project in Godot once so it imports the new pictures.
 
 ## What's where
 
 ```
-scenes/    the menu, the campaign, the Armoury, the battle, the duel and blade mode (start here)
+scenes/    the menu, the campaign, the Armoury, the battle, the duel, blade mode, the Options
+           and the character sheet (start here)
   campaign.gd        planning, fighting and results (builds on battle.gd)
   armoury.gd         the character editor
+  options.gd         the Options screen
+  character_sheet.gd the body and health card
+body/      the full body of every person (see docs/BODY_MODEL.md)
+  anatomy.gd         the body plan, ready to use
+  body_profile.gd    one person's own body, wounds and history
+  body_functions.gd  what a body can still do, and why
+  body_map.gd        the body picture of the character sheet
+  meter_list.gd      its bars
 army/      drawing whole armies
-  crowd_renderer.gd  draws every soldier outside the detail zone in a few draw calls
-  crowd_mesh.gd      the low-detail soldier meshes, made from the full fighters
+  crowd_renderer.gd  draws every soldier not drawn in full (LOD1-LOD3) in a few draw calls
+  crowd_mesh.gd      the crowd's meshes at each level, made from the full fighters
   crowd.gdshader     moves and animates the crowd on the graphics card
   battlefield.gd     the field, trees, rocks, hills, banners, light and fog
   ground.gdshader    grass and trampled earth
@@ -337,27 +503,54 @@ slicing/   the free-angle mesh slicer
   slice_link.gd      what holds two pieces together
   chunk.gd           a loose piece that falls and tumbles (physics)
 fighter/   the soldiers
-  fighter_model.gd   body, joints, animation, severing
+  fighter_model.gd   body, joints, animation, severing, at each level of detail
+  body_models.gd     the shapes of the body parts (LOD0, LOD1)
+  armour_models.gd   armour solids built round the body
   fighter_look.gd    random looks from the soldier's gear
   poses.gd           every pose
-  weapon_models.gd   weapons and shields
+  weapon_models.gd   weapons and shields (LOD0-LOD3)
   fighter.gdshader   colours each soldier from one shared texture
+  atlas_textures.gd  loads that texture, its mask and the small atlas (docs/TEXTURES.md)
+  atlas.gdshaderinc  how the shaders read them (groups, roughness, metal, smaller copies)
 arena/     the arena, torches, camera and the retro pixel filter
 fx/        blood, stump bleeding, sparks, blood pools
 art/       the concept art and all textures
 tools/     the texture generator (optional)
-data/      all the combat numbers (from Step 1), the campaign (campaign.gd)
-           and your Armoury designs (designs.gd: slots, saving, loading)
+data/      all the combat numbers (from Step 1), the campaign (campaign.gd),
+           your Armoury designs (designs.gd: slots, saving, loading),
+           gear quality and parts (gear_quality.gd, gear_parts.gd)
+           the human body (human_anatomy.gd: parts, tissues, functions)
+           and the levels of detail (lod_rules.gd)
 combat/    the rules engine (from Step 1); field_battle.gd moves the armies;
-           design_rater.gd prices Armoury designs with practice duels
-ui/        the Step 1 text simulator screen, and the F11 full-screen key
+           design_rater.gd prices Armoury designs with practice duels;
+           gear.gd is everything about one item (points, wear, cover, sharpness)
+ui/        the Step 1 text simulator screen, the F11 full-screen key, and the
+           saved Options (game_settings.gd)
 export_presets.cfg  the Windows .exe settings (and a Linux build used for tests)
 icon.png, icon.ico  the game icon (made by tools/make_icon.py)
 tests/     automatic checks (optional, see below)
-docs/      the rules guide
+docs/      the rules guide (COMBAT_RULES.md), the body model (BODY_MODEL.md),
+           the 3D model with its levels of detail (MODEL_LOD.md), injuries in 3D
+           and the cutting rules (INJURIES_3D.md), the textures (TEXTURES.md)
+           and gear quality and wear
+           (GEAR_QUALITY.md, with the comparison in GEAR_GRADES.txt)
 ```
 
 ## Ideas for later
+
+Gear goes on with step 3, the workshop and the economy (proposed in
+`docs/GEAR_QUALITY.md`): the kit stays with a regiment between battles, a
+smithy sharpens, mends and forges between them, smiths have a skill that
+decides the quality, and metal is a resource (cheap copper, scarce tin for
+bronze, dear steel).
+
+The full character model goes on in stages: 2. how injuries heal, worsen and
+scar over days; 3. life outside combat (work, needs, mood, relations: a
+carpenter who hurts their main hand takes lighter work, gets help, and comes
+back when it heals); 4. ideas for showing all that in 3D.
+
+The 3D model goes on in stages too: 4. profiling 1500 against 1500 (stages
+1-3, models and LOD, injuries and cutting, textures, are done).
 
 - Morale: today nobody runs away, so most of the losing side dies. Regiments
   that break and flee would make battles shorter and less bloody, and give
@@ -373,26 +566,48 @@ From a terminal in this folder, with Godot on your PATH:
 ```
 godot --headless --path . --import
 godot --headless --path . --script res://tests/run_tests.gd
+godot --headless --path . --script res://tests/body_tests.gd
+godot --headless --path . --script res://tests/lod_tests.gd
+godot --headless --path . --script res://tests/injury_tests.gd
+godot --headless --path . --script res://tests/texture_tests.gd
 godot --headless --path . --script res://tests/slicer_tests.gd
 godot --headless --path . --script res://tests/scene_smoke.gd
 godot --headless --path . --script res://tests/field_tests.gd
 godot --headless --path . --script res://tests/battle_smoke.gd
 godot --headless --path . --script res://tests/campaign_smoke.gd
 godot --headless --path . --script res://tests/armoury_smoke.gd
+godot --headless --path . --script res://tests/options_smoke.gd
+godot --headless --path . --script res://tests/gear_tests.gd
+godot --headless --path . --script res://tests/gear_grades.gd
 godot --headless --path . --script res://tests/price_designs.gd
 godot --headless --path . --script res://tests/campaign_check.gd
 godot --headless --path . --script res://tests/price_units.gd
 ```
 
-They check the combat rules, the slicer (that every cut keeps the volume and
+They check the combat rules, the body model and the character sheet
+(`body_tests`: one lost finger changes only that hand, nerves, organs,
+teeth, saving, wounds from real fights, the sheet's buttons), the 3D model's
+triangles at every level of detail against Dominika's tables (`lod_tests`,
+also that armour hides the body and fingers come off one by one), injuries in
+3D and the cutting rules (`injury_tests`: the spec's four trials, every rule
+and its ready-made variant, zooming out and back in, debris limits), the
+textures (`texture_tests`: the spec's field sizes, margins, the mask's
+smaller copies that keep skin as skin and metal as metal, memory), the slicer (that every cut keeps the volume and
 leaves closed, solid pieces), that duels and blade mode run, that the army
 simulation gives the same battle every time for the same seed (and how fast it
 runs with 1000 a side), and that a whole battle plays to the end, including
-that every limb the dice cut off a full-detail soldier really gets cut in 3D,
+that every limb the dice cut off a full-detail soldier is acted out in 3D,
 that the campaign can be played through (placing by clicks, fighting,
-results, unlocking), that the Armoury redresses the fighter, prices and saves
+results, unlocking), that the Armoury redresses the fighter, that its build sliders change the
+numbers, the body and the price, that it prices and saves
 designs and that they can be bought, placed and fought with in the campaign
 and the duel (`armoury_smoke`, it uses its own save file, never your designs),
+that the Options are saved, cleaned up when broken, and reach every screen
+(`options_smoke`, also with its own save file), the gear rules (`gear_tests`:
+the spec's breastplate numbers, old saves loading as Q0, wear, straps,
+broken blades and shields, sharpness, and that detailed and quick fights wear
+gear by about the same amount), the 72 gear versions side by side
+(`gear_grades`, about two minutes; `-- write` saves `docs/GEAR_GRADES.txt`),
 how the Armoury's prices compare with the shop (`price_designs`, add `-- field`
 for the real-battle check, about ten minutes), that every campaign battle can be won with its gold
 (`campaign_check`, a few minutes), and what each unit is worth (`price_units`,
@@ -400,5 +615,5 @@ about ten minutes).
 
 An exported game can't run those scripts, so it has a built-in check instead:
 start an exported build with `-- --selftest` and it plays a campaign battle
-and a duel, opens the Armoury and quits with exit code 0 if all went well (only builds that
+and a duel, opens the fighters' health cards, the Armoury and the Options and quits with exit code 0 if all went well (only builds that
 include the `tests` folder have it; the Windows .exe doesn't).

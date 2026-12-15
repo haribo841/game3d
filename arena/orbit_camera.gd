@@ -1,13 +1,14 @@
 class_name OrbitCamera
 extends Camera3D
 ## A camera that circles around a point. Drag with the right mouse button to
-## turn it, use the mouse wheel to zoom.
+## turn it, use the mouse wheel to zoom. When nobody touches it, it slowly
+## turns by itself (auto_turn), unless that is switched off in the Options.
 
 var target := Vector3(0, 1.0, 0)
 var yaw := 30.0              # degrees around the up axis
 var pitch := -14.0           # degrees, negative looks down
 var distance := 4.5
-var auto_turn := 0.0         # degrees per second when nobody is dragging
+var auto_turn := 0.0         # degrees per second when nobody is dragging (x the Options' turn speed)
 var min_distance := 1.5
 var max_distance := 14.0
 
@@ -27,7 +28,7 @@ func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.01)
 	_idle += real_dt
 	if not _dragging and _idle > 3.0:
-		yaw += auto_turn * real_dt
+		yaw += auto_turn * GameSettings.turn_factor() * real_dt
 	if _first:
 		_shown_target = target
 		_first = false

@@ -3,8 +3,9 @@ extends RefCounted
 ## The autobattler campaign: what each regiment costs and the battles to win.
 ##
 ## Prices come from tests/price_units.gd, which measures how many soldiers of
-## each type it takes to beat a mixed army of 150 in a field battle (64 knights
-## do it, or 148 swordsmen, or 234 levies), rounded to friendly numbers. The
+## each type it takes to beat a mixed army of 150 in a field battle (66 knights
+## do it, or 142 swordsmen, or 224 levies; measured again with gear wear,
+## 2026-12-10), rounded to friendly numbers. The
 ## gold for each battle is a little more than its enemy army would cost (more
 ## in the first battles, about the same in the last ones).
 ## tests/campaign_check.gd checks that every battle can be won with its gold.
@@ -22,15 +23,15 @@ const UNITS := {
 			"text": "Long reach, so they strike first. Shields and padded coats."},
 	"swordsman": {"count": 20, "cost": 80, "name": "Swordsmen",
 			"text": "Mail shirts, shields and good blade work. The all-rounders."},
-	"axeman": {"count": 20, "cost": 75, "name": "Axemen",
+	"axeman": {"count": 20, "cost": 70, "name": "Axemen",
 			"text": "Big and tough. Their axes take limbs off. Light armour."},
 	"maceman": {"count": 20, "cost": 75, "name": "Macemen",
 			"text": "Maces and hammers that crush through armour. Mail and helmets."},
 	"cutthroat": {"count": 20, "cost": 70, "name": "Cutthroats",
 			"text": "Quick and hard to hit; daggers find the gaps. Hardly any armour."},
-	"berserker": {"count": 15, "cost": 60, "name": "Berserkers",
+	"berserker": {"count": 15, "cost": 55, "name": "Berserkers",
 			"text": "Huge, fearless, great axes. No armour and no mercy."},
-	"knight": {"count": 10, "cost": 95, "name": "Knights",
+	"knight": {"count": 10, "cost": 85, "name": "Knights",
 			"text": "Steel from head to toe and the best training. Few and costly."},
 }
 

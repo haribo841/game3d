@@ -5,7 +5,10 @@ extends MeshInstance3D
 
 var data: ConvexPiece
 var part_id := ""                 # body part ("left_upper_arm"); "" for gear and props
-var tag := "body"                 # body, weapon, shield, prop
+var sub_id := ""                  # a smaller part of it that can come off alone ("right_finger_index",
+                                  # "left_eye", "nose"); "" for the part's main piece
+var gear_id := ""                 # armour pieces: which armour ("helm")
+var tag := "body"                 # body, armor, weapon, shield, prop
 var anchor := false               # feet: what a standing body stands on
 var anchor_point := Vector3.ZERO  # the sole; after a cut only the half holding it stays an anchor
 var links: Array[SliceLink] = []
@@ -28,6 +31,8 @@ func make_twin() -> SlicePiece:
 	var t := SlicePiece.new()
 	t.name = name + "_cut"
 	t.part_id = part_id
+	t.sub_id = sub_id
+	t.gear_id = gear_id
 	t.tag = tag
 	t.anchor_point = anchor_point
 	t.holder = holder

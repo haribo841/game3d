@@ -30,7 +30,7 @@ func _run() -> void:
 	await process_frame
 	Designs.save_path = "user://shot_designs.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Designs.save_path))
-	Designs.reload()
+	Designs.forget_loaded()
 	Designs.resume_level = -1
 	var menu = load("res://scenes/menu.tscn").instantiate()
 	root.add_child(menu)
@@ -69,6 +69,17 @@ func _run() -> void:
 	await frames(9)
 	await shot("armoury_swing")
 	await frames(30)
+
+	# Quality: a masterwork sword, a superior breastplate, a shield with a bronze rim.
+	a.set_weapon("sword")
+	a.set_weapon_quality(5)
+	a.set_shield("round_shield")
+	a.set_shield_rim("bronze")
+	a.set_shield_quality(2)
+	a.set_piece_quality("plate", 3)
+	a.finish_rating()
+	await frames(30)
+	await shot("armoury_quality")
 
 	# Cheap levies with copper hatchets, measured on screen.
 	a.new_design()

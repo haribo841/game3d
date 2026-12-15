@@ -3,7 +3,7 @@ extends Node
 ## other tests/*.gd scripts). The menu opens this scene when the game is
 ## started with:   Game3D --headless -- --selftest
 ## (without --headless it also saves screenshots to the folder given after
-## --selftest). Plays a campaign battle and a duel and opens the Armoury, then quits with exit code 0
+## --selftest). Plays a campaign battle and a duel, opens the fighters' health cards, the Armoury and the Options, then quits with exit code 0
 ## if everything worked. Only the Linux test build carries it.
 
 var failures := 0
@@ -81,13 +81,31 @@ func _run() -> void:
 			await get_tree().process_frame
 	check(duel.finished, "a duel plays to the end")
 	await shot("selftest_duel")
+	# The health cards of both fighters (the duel's "Health cards" button).
+	BodyProfile.to_show = [BodyProfile.from_soldier(duel.soldiers[0]), BodyProfile.from_soldier(duel.soldiers[1])]
+	BodyProfile.back_to = ""
 	duel.queue_free()
 	Engine.time_scale = 1.0
+	await get_tree().process_frame
+	var sheet = load("res://scenes/character_sheet.tscn").instantiate()
+	add_child(sheet)
+	for i in 3:
+		await get_tree().process_frame
+	check(sheet.people.size() == 2, "the health cards show both fighters")
+	sheet.select_part("right_finger_index")
+	sheet.cut_selected()
+	sheet.pick_meter("grip_precision:right")
+	check(sheet.person.is_missing("right_finger_index"), "the character sheet cuts off a finger")
+	for i in 5:
+		await get_tree().process_frame
+	await shot("selftest_sheet")
+	sheet.queue_free()
+	BodyProfile.to_show = []
 	await get_tree().process_frame
 	# The Armoury, with its own save file.
 	Designs.save_path = "user://selftest_designs.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Designs.save_path))
-	Designs.reload()
+	Designs.forget_loaded()
 	var a = load("res://scenes/armoury.tscn").instantiate()
 	add_child(a)
 	for i in 3:
@@ -101,7 +119,23 @@ func _run() -> void:
 	for i in 10:
 		await get_tree().process_frame
 	await shot("selftest_armoury")
+	a.set_stat("strength", 1.4)
+	check(is_equal_approx(a.soldier.strength, 1.4), "the Armoury build slider changes the fighter")
 	a.queue_free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Designs.save_path))
+	# The Options screen, with its own save file.
+	GameSettings.save_path = "user://selftest_settings.cfg"
+	GameSettings.forget_loaded()
+	var o = load("res://scenes/options.tscn").instantiate()
+	add_child(o)
+	for i in 3:
+		await get_tree().process_frame
+	o.close_slider.value = 4
+	check(GameSettings.pixel_size("close") == 4 and o.view.pixel_size == 4, "the Options pixel slider works")
+	for i in 10:
+		await get_tree().process_frame
+	await shot("selftest_options")
+	o.queue_free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSettings.save_path))
 	print("SELFTEST: %s" % ("ok" if failures == 0 else "FAIL (%d)" % failures))
 	get_tree().quit(0 if failures == 0 else 1)
