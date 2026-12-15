@@ -817,9 +817,11 @@ def flesh_tile(name, kind, n=64):
 
 
 def small_tiles():
-    SMALL.append(flesh_tile("cap_limb", "limb"))
-    SMALL.append(flesh_tile("cap_torso", "torso"))
-    SMALL.append(flesh_tile("cap_head", "head"))
+    SMALL.extend([
+        flesh_tile("cap_limb", "limb"),
+        flesh_tile("cap_torso", "torso"),
+        flesh_tile("cap_head", "head"),
+    ])
     n = 32
     y, x = yy(n, n)
     metal = gray(0.95 + speckle(n, n, 0.035) - ((x + y) % 9 == 0) * 0.1)

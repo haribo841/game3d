@@ -15,10 +15,11 @@ Editor > Manage Export Templates > Download and Install.
 Usage:
     python3 tools/get_export_templates.py             # install the templates
     python3 tools/get_export_templates.py --list      # only list the zip
-    python3 tools/get_export_templates.py --dest DIR  # under the working directory
+    python3 tools/get_export_templates.py --here      # install in the current directory
 
-For a custom installation, run from a trusted directory and pass a relative
-path, e.g. --dest build/templates. Use --dest . to install in that directory.
+For a custom installation, enter the intended directory first and invoke
+this script by its full path with --here. The installer does not accept paths
+as arguments. Existing templates with the same names will be replaced.
 """
 import argparse
 import io
@@ -137,18 +138,6 @@ class RangeFile(io.RawIOBase):
         return len(data)
 
 
-def local_destination(value):
-    """Keep custom installs in the working directory, including through links."""
-    root = Path.cwd().resolve()
-    path = Path(value)
-    if not value.strip() or path.anchor or ".." in path.parts or ":" in value:
-        raise argparse.ArgumentTypeError("Use a relative directory without parent references.")
-    dest = (root / path).resolve()
-    if dest != root and root not in dest.parents:
-        raise argparse.ArgumentTypeError("Destination must stay inside the working directory.")
-    return dest
-
-
 def install_template(archive, member, target):
     # Stage privately on the same filesystem. Only replace a complete file.
     mode = 0o700 if target.suffix in (".exe", ".x86_64") else 0o600
@@ -174,16 +163,16 @@ def install_templates(archive, dest):
 
 def main(args):
     parser = argparse.ArgumentParser(description="Download Game3D export templates.", allow_abbrev=False)
-    parser.add_argument("--dest", type=local_destination, metavar="DIR",
-                        help="install under the working directory instead of the Godot directory")
-    parser.add_argument("--list", action="store_true", help="list archive contents without installing")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--here", action="store_true", help="install in the current directory")
+    mode.add_argument("--list", action="store_true", help="list archive contents without installing")
     options = parser.parse_args(args)
     with RangeFile(URL) as remote, zipfile.ZipFile(remote) as archive:
         if options.list:
             for info in archive.infolist():
                 print("%-48s %12d" % (info.filename, info.file_size))
             return
-        dest = options.dest or Path(default_dest())
+        dest = Path.cwd() if options.here else Path(default_dest())
         install_templates(archive, dest)
         print("Installed in %s (downloaded %.0f MB)" % (dest, remote.fetched / 1e6))
 
