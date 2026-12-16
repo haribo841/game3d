@@ -13,6 +13,8 @@ extends RefCounted
 ##   armor    each entry is rolled on its own: [piece id, chance, {material: chance}]
 ##            The piece can be a list like ["leather_cap", "helm"]: one of them is picked.
 ##            Materials only matter for metal pieces (default: iron).
+##   clothes  what every one of them wears under the armour, no dice rolled
+##            (missing = CLOTHES). Clothes are pieces of ArmorData.ARMOR too.
 const TYPES := {
 	"levy": {
 		"name": "levy",
@@ -153,6 +155,16 @@ const TYPES := {
 		],
 	},
 }
+
+
+## What soldiers wear when their type doesn't say: the tunic in their side's
+## colour and trousers (how every soldier has always looked).
+const CLOTHES := ["tunic", "trousers"]
+
+
+## The clothes every soldier of a type wears.
+static func clothes_of(type_id: String) -> Array:
+	return TYPES[type_id].get("clothes", CLOTHES)
 
 
 ## Army mixes used when a battle side is set to "mixed".

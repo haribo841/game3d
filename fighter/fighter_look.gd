@@ -25,6 +25,73 @@ const WOOD := [Color(0.55, 0.40, 0.26), Color(0.48, 0.34, 0.22), Color(0.60, 0.4
 ## Armour must cover at least this much of a part to change how it looks.
 const MIN_COVER := 0.5
 
+## How each piece of armour or clothing looks, on each body part it shows on
+## (body part template -> what goes there). A part shows the outermost piece
+## that covers it (at least MIN_COVER) and has a look for it; under nothing,
+## BARE. What goes there:
+##   head        a head style: its face, back, sides and top tiles (_head_tiles)
+##   upper_body  {"front", "back", "all"} tiles (all = the sides)
+##   lower_body  {"back", "all"} tiles
+##   foot        {"all", "bottom"} tiles (bottom = the sole)
+##   the rest    one tile name for the part's sides (arms' ends stay skin)
+const LOOKS := {
+	"shirt": {"upper_body": {"front": "shirt_front", "back": "shirt_back", "all": "shirt_back"},
+			"upper_arm": "sleeve_shirt"},
+	"tunic": {"upper_body": {"front": "tunic_front", "back": "tunic_back", "all": "tunic_side"},
+			"lower_body": {"back": "tunic_lower_back", "all": "tunic_lower"}, "upper_arm": "sleeve_tunic"},
+	"vest": {"upper_body": {"front": "vest_front", "back": "jerkin_back", "all": "jerkin_side"}},
+	"coat": {"upper_body": {"front": "coat_front", "back": "coat_back", "all": "coat_back"},
+			"lower_body": {"back": "coat_lower_back", "all": "coat_lower"},
+			"upper_arm": "sleeve_coat", "lower_arm": "sleeve_coat"},
+	"gambeson": {"upper_body": {"front": "gambeson_front", "back": "gambeson_back", "all": "gambeson_side"},
+			"lower_body": {"back": "gambeson_lower_back", "all": "gambeson_lower"}, "upper_arm": "sleeve_gambeson"},
+	"leather_jerkin": {"upper_body": {"front": "jerkin_front", "back": "jerkin_back", "all": "jerkin_side"},
+			"lower_body": {"back": "jerkin_lower_back", "all": "jerkin_lower"}, "upper_arm": "sleeve_jerkin"},
+	"mail_shirt": {"upper_body": {"front": "mail_front", "back": "mail_back", "all": "mail_side"},
+			"lower_body": {"back": "mail_lower_back", "all": "mail_lower"}, "upper_arm": "sleeve_mail"},
+	"breastplate": {"upper_body": {"front": "plate_front", "back": "plate_back", "all": "plate_side"},
+			"lower_body": {"back": "plate_lower_back", "all": "plate_lower"}},
+	"leather_cap": {"head": "cap"},
+	"helm": {"head": "helm"},
+	"great_helm": {"head": "great"},
+	"mail_coif": {"head": "coif", "neck": "neck_mail"},
+	"hood": {"head": "hood", "neck": "neck_hood"},
+	"turban": {"head": "turban"},
+	"leather_bracers": {"lower_arm": "forearm_bracer"},
+	"vambraces": {"lower_arm": "forearm_vambrace"},
+	"gloves": {"hand": "hand_glove"},
+	"mittens": {"hand": "hand_mitten"},
+	"gauntlets": {"hand": "hand_gauntlet"},
+	"loincloth": {"lower_body": {"back": "loincloth_lower", "all": "loincloth_lower"}},
+	"braies": {"lower_body": {"back": "braies_lower", "all": "braies_lower"}, "upper_leg": "leg_braies"},
+	"trousers": {"lower_body": {"back": "trousers_lower_back", "all": "trousers_lower"},
+			"upper_leg": "leg_trousers", "lower_leg": "shin_trousers"},
+	"leggings": {"upper_leg": "leg_leather", "lower_leg": "shin_leather"},
+	"mail_leggings": {"upper_leg": "leg_mail", "lower_leg": "shin_mail"},
+	"greaves": {"lower_leg": "shin_greave"},
+	"socks": {"foot": {"all": "foot_sock", "bottom": "foot_sock"}},
+	"sandals": {"foot": {"all": "sandal", "bottom": "boot_sole"}},
+	"shoes": {"foot": {"all": "shoe", "bottom": "boot_sole"}},
+	"boots": {"foot": {"all": "boot", "bottom": "boot_sole"}},
+	"high_boots": {"foot": {"all": "boot", "bottom": "boot_sole"}, "lower_leg": "shin_boot"},
+	"chausses": {"foot": {"all": "foot_mail", "bottom": "foot_mail"}, "lower_leg": "shin_mail"},
+}
+## Bare skin, where nothing is worn.
+const BARE := {
+	"head": "plain",
+	"neck": "neck_skin",
+	"upper_body": {"front": "skin_front", "back": "skin", "all": "skin"},
+	"lower_body": {"back": "skin", "all": "skin"},
+	"upper_arm": "forearm_skin",
+	"lower_arm": "forearm_skin",
+	"hand": "hand_skin",
+	"upper_leg": "leg_skin",
+	"lower_leg": "leg_skin",
+	"foot": {"all": "foot_bare", "bottom": "sole_bare"},
+}
+## Head styles that hide long hair (it would poke out of the cloth).
+const HIDES_HAIR := ["hood", "turban"]
+
 
 static func make(s: Soldier) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
@@ -52,6 +119,10 @@ static func make(s: Soldier) -> Dictionary:
 	var style_rng := RandomNumberGenerator.new()
 	style_rng.seed = (hash(s.name) ^ (s.id * 7919)) + 77
 	var hair_style := "beard" if beard else ("long" if style_rng.randf() < 0.4 else "")
+	# A hood or turban (seen, or under a helmet) hides long hair.
+	if hair_style == "long" and (_look_of(cover.get("head", ""), "head", "") in HIDES_HAIR
+			or _look_of(under.get("head", ""), "head", "") in HIDES_HAIR):
+		hair_style = ""
 	var look := {
 		"tiles": tiles,
 		"tiles_under": _tiles(under, beard),
@@ -117,21 +188,25 @@ static func crowd_bulk(shape: Dictionary) -> float:
 ## Which tile goes on each side of each body part, for the armour that
 ## shows on each part (outer_cover) and whether he has a beard.
 static func _tiles(cover: Dictionary, beard: bool) -> Dictionary:
-	var torso := _torso_style(cover.get("upper_body", ""))
-	var lower := _torso_style(cover.get("lower_body", ""))
+	var lower: Dictionary = _look_of(cover.get("lower_body", ""), "lower_body", BARE["lower_body"])
+	var foot: Dictionary = _look_of(cover.get("foot", ""), "foot", BARE["foot"])
 	return {
-		"head": _head_tiles(_head_style(cover.get("head", "")), beard),
-		"neck": {"all": "neck_mail" if cover.get("neck", "") == "mail_coif" else "neck_skin"},
-		"upper_body": {"front": torso + "_front", "back": torso + "_back", "all": torso + "_side"},
-		"lower_body": {"back": lower + "_lower_back", "all": lower + "_lower"},
-		"upper_arm": {"all": _sleeve(cover.get("upper_arm", "")), "top": "skin", "bottom": "skin"},
-		"lower_arm": {"all": _forearm(cover.get("lower_arm", "")), "top": "skin", "bottom": "skin"},
-		"hand": {"all": "hand_gauntlet" if cover.get("hand", "") == "gauntlets" else "hand_skin"},
-		"upper_leg": {"all": "leg_mail" if cover.get("upper_leg", "") == "mail_leggings" else "leg_trousers"},
-		"lower_leg": {"all": _shin(cover.get("lower_leg", ""))},
-		"foot": {"all": "boot", "bottom": "boot_sole"} if cover.get("foot", "") == "boots"
-				else {"all": "foot_bare", "bottom": "sole_bare"},
+		"head": _head_tiles(_look_of(cover.get("head", ""), "head", BARE["head"]), beard),
+		"neck": {"all": _look_of(cover.get("neck", ""), "neck", BARE["neck"])},
+		"upper_body": _look_of(cover.get("upper_body", ""), "upper_body", BARE["upper_body"]).duplicate(),
+		"lower_body": lower.duplicate(),
+		"upper_arm": {"all": _look_of(cover.get("upper_arm", ""), "upper_arm", BARE["upper_arm"]), "top": "skin", "bottom": "skin"},
+		"lower_arm": {"all": _look_of(cover.get("lower_arm", ""), "lower_arm", BARE["lower_arm"]), "top": "skin", "bottom": "skin"},
+		"hand": {"all": _look_of(cover.get("hand", ""), "hand", BARE["hand"])},
+		"upper_leg": {"all": _look_of(cover.get("upper_leg", ""), "upper_leg", BARE["upper_leg"])},
+		"lower_leg": {"all": _look_of(cover.get("lower_leg", ""), "lower_leg", BARE["lower_leg"])},
+		"foot": foot.duplicate(),
 	}
+
+
+## What a piece looks like on a body part template (`bare` if it has no look there).
+static func _look_of(armor_id: String, template: String, bare):
+	return LOOKS.get(armor_id, {}).get(template, bare)
 
 
 ## The head's tiles for a head style (plain, cap, helm, great, coif).
@@ -146,7 +221,8 @@ static func _head_tiles(head: String, beard: bool) -> Dictionary:
 			"left": ["side_" + head, true], "top": "top_" + head, "bottom": "neck_skin"}
 
 
-## Body part template -> id of the outermost armour piece that covers it.
+## Body part template -> id of the outermost armour piece that covers it
+## (at least MIN_COVER) and shows there (has a look for it in LOOKS).
 ## without_solids: leave out armour that is drawn as its own solids close up.
 static func outer_cover(s: Soldier, without_solids := false) -> Dictionary:
 	var out := {}
@@ -154,62 +230,8 @@ static func outer_cover(s: Soldier, without_solids := false) -> Dictionary:
 		if without_solids and ArmourModels.has_geometry(piece["id"]):
 			continue
 		var covers: Dictionary = ArmorData.ARMOR[piece["id"]]["covers"]
+		var looks: Dictionary = LOOKS.get(piece["id"], {})
 		for template in covers:
-			if float(covers[template]) >= MIN_COVER and not out.has(template):
+			if float(covers[template]) >= MIN_COVER and looks.has(template) and not out.has(template):
 				out[template] = piece["id"]
 	return out
-
-
-static func _head_style(armor_id: String) -> String:
-	match armor_id:
-		"great_helm":
-			return "great"
-		"helm":
-			return "helm"
-		"mail_coif":
-			return "coif"
-		"leather_cap":
-			return "cap"
-	return "plain"
-
-
-static func _torso_style(armor_id: String) -> String:
-	match armor_id:
-		"breastplate":
-			return "plate"
-		"mail_shirt":
-			return "mail"
-		"leather_jerkin":
-			return "jerkin"
-		"gambeson":
-			return "gambeson"
-	return "tunic"
-
-
-static func _sleeve(armor_id: String) -> String:
-	match armor_id:
-		"mail_shirt":
-			return "sleeve_mail"
-		"gambeson":
-			return "sleeve_gambeson"
-		"leather_jerkin":
-			return "sleeve_jerkin"
-	return "sleeve_tunic"
-
-
-static func _forearm(armor_id: String) -> String:
-	match armor_id:
-		"vambraces":
-			return "forearm_vambrace"
-		"leather_bracers":
-			return "forearm_bracer"
-	return "forearm_skin"
-
-
-static func _shin(armor_id: String) -> String:
-	match armor_id:
-		"greaves":
-			return "shin_greave"
-		"mail_leggings":
-			return "shin_mail"
-	return "shin_trousers"

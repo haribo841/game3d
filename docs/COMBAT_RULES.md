@@ -55,8 +55,11 @@ Two-handed weapons get a bonus. Steel holds the best edge; wood is poor for
 cutting but still fine for clubbing.
 
 ### Armour
-Pieces are tested from the outside in (breastplate, then mail, then padding).
-Each piece only covers some parts, and has **gaps** (`covers` below 1.0).
+Pieces are tested from the outside in (breastplate, then mail, then padding,
+then the clothes: coat, tunic, shirt). Each piece only covers some parts,
+and has **gaps** (`covers` below 1.0). Clothes are armour pieces too, with
+small numbers (a tunic stops 1.5 cutting force); their layers follow Dwarf
+Fortress's (see `docs/CLOTHING.md`).
 
 - **Cuts and thrusts**: if the force is bigger than the piece's `cut` or
   `pierce` value, the blow goes through and loses that much force.
@@ -366,19 +369,22 @@ that type it takes to win half the time:
 
 | Unit | Needed to beat 150 mixed | Gold per soldier (swordsman = 4) | Regiment | Price |
 |---|---|---|---|---|
-| Knight | 66 | 8.61 | 10 | 85 |
-| Spearman | 128 | 4.44 | 20 | 90 |
-| Swordsman | 142 | 4.00 | 20 | 80 |
-| Berserker | 151 | 3.76 | 15 | 55 |
-| Maceman | 156 | 3.64 | 20 | 75 |
-| Axeman | 158 | 3.59 | 20 | 70 |
-| Cutthroat | 158 | 3.59 | 20 | 70 |
-| Levy | 224 | 2.54 | 30 | 75 |
+| Knight | 64 | 9.25 | 10 | 90 |
+| Spearman | 130 | 4.55 | 20 | 90 |
+| Swordsman | 148 | 4.00 | 20 | 80 |
+| Maceman | 151 | 3.92 | 20 | 80 |
+| Berserker | 151 | 3.92 | 15 | 60 |
+| Axeman | 156 | 3.79 | 20 | 75 |
+| Cutthroat | 170 | 3.48 | 20 | 70 |
+| Levy | 238 | 2.49 | 30 | 75 |
 
 (Measured again with the full body model in December 2026: knights got
 cheaper, 95 to 85, and cutthroats dearer, 70 to 75. Measured again with gear
 wear (section 12) the same month: axemen and cutthroats 75 to 70, berserkers
-60 to 55; everyone else kept their price.)
+60 to 55; everyone else kept their price. Measured again on 15 December when
+every soldier got a real tunic and trousers, which soften each blow a little
+and so help the hard hitters: axemen 70 to 75, macemen 75 to 80, berserkers
+55 to 60, knights 85 to 90.)
 
 So on average every gold piece buys the same strength, and what decides a
 battle is the match-up and how you place your regiments. Match-ups are real:

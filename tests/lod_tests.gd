@@ -190,7 +190,7 @@ func _test_armour() -> void:
 		if not ArmourModels.has_geometry(id):
 			check(ArmourModels.triangles(id, 0) == 0, "%s is only texture (0 triangles)" % id)
 			continue
-		var pair := 2 if id in ["leather_bracers", "vambraces", "gauntlets", "greaves", "boots"] else 1
+		var pair := 2 if id in ["leather_bracers", "vambraces", "gauntlets", "greaves", "boots", "high_boots"] else 1
 		var want: Array = ArmourModels.BUDGET[id]
 		var got := [ArmourModels.triangles(id, 0), ArmourModels.triangles(id, 1), ArmourModels.triangles(id, 2), ArmourModels.triangles(id, 3)]
 		check(got == [want[0] * pair, want[1] * pair, 0, 0], "%s %s (table %d/%d per piece x%d, 0 at LOD2/3)" % [id, got, want[0], want[1], pair])
@@ -251,7 +251,7 @@ func _test_pieces() -> void:
 ## left out (they show the gauntlet's tile), hair and beards too.
 func _test_armour_covers() -> void:
 	print("Armour hides the body under it")
-	var all := ["great_helm", "breastplate", "vambraces", "gauntlets", "greaves", "boots", "helm", "leather_cap", "leather_bracers"]
+	var all := ["great_helm", "breastplate", "vambraces", "gauntlets", "greaves", "boots", "helm", "leather_cap", "leather_bracers", "high_boots"]
 	for aid in all:
 		for lod in 2:
 			var s := _soldier("", "", [aid], "Cover", 11)

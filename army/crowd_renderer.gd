@@ -61,6 +61,10 @@ func setup(fb: FieldBattle) -> void:
 		for piece in s.armor:
 			if ArmourModels.has_geometry(piece["id"]):
 				solid.append(piece["id"])
+		# Under greaves high boots are only boots (the same boot solid; the
+		# greave hides the shaft), as close up.
+		if "greaves" in solid and "high_boots" in solid:
+			solid[solid.find("high_boots")] = "boots"
 		armour_of.append(solid)
 		family[i] = CrowdMesh.family_of(lk["weapon"])
 		look_data.append_array(CrowdMesh.look_row(lk))

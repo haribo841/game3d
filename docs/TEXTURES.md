@@ -29,16 +29,19 @@ the spec.
 
 All sizes are the spec's. Each field has a **4-pixel margin that repeats its
 own edge pixels**, and every field with its margin starts and ends on a
-multiple of 8 pixels. 88 fields fill 68% of the sheet, so there is room for
-more (rows 448-511 are still empty, and gaps in the rows).
+multiple of 8 pixels. 124 fields fill 94% of the sheet since the clothes were
+added (15 December 2026, `docs/CLOTHING.md`): the sheet is packed tighter now
+(`pack_tight`: biggest first, each in the highest free place on an 8-pixel
+grid), and the old 88 fields kept every pixel. There is little room left: the
+next batches need smaller copies of rarely seen fields or a second sheet.
 
 | What | Field | Notes |
 |---|---|---|
-| Face | 64 x 64 front | 9 faces: plain, beard, and with leather cap, coif or helm (with and without beard), great helm |
-| Profile (side of the head) | 32 x 64 | 5, one per head style; the left side is the right one mirrored |
-| Back and top of the head, helmets | 64 x 64 | 5 + 5; helmets are painted on the head fields of their style |
+| Face | 64 x 64 front | 13 faces: plain, beard, and with leather cap, coif, helm, hood or turban (with and without beard), great helm |
+| Profile (side of the head) | 32 x 64 | 7, one per head style; the left side is the right one mirrored |
+| Back and top of the head, helmets | 64 x 64 | 7 + 7; helmets, hoods and turbans are painted on the head fields of their style |
 | Eyes, ears | 16 x 16, one shared field each | worn by every eye and ear solid (the eye now stands a little out of the face so it shows) |
-| Chest, back, sides | 64 x 64 per garment | tunic, gambeson, leather jerkin, mail |
+| Chest, back, sides | 64 x 64 per garment | tunic, gambeson, leather jerkin, mail; shirt, coat (back = sides), vest front (back and sides are the jerkin's), bare chest (back: plain skin) |
 | Belly and seat | 64 x 48, front **and** back | new: the back has no belt buckle |
 | Upper arm, forearm, thigh, shin | 32 x 64 per type | shared by left and right; an uneven wound on one side is a mark (stage 2) |
 | Hand, foot | 32 x 32 per type | with their own soles: `boot_sole`, and new `sole_bare` for bare feet |

@@ -107,6 +107,7 @@ var _piece_vel := {}        # SlicePiece -> Vector3
 var slicer: SliceWorld = null   # set by the scene; dummies use it to topple over
 var _start_volume := 0.0
 var _topple_at := -1.0
+var _greaves := false        # wears greaves: high boots leave out their shaft (the greave hides it)
 
 
 ## Builds the fighter for a soldier (gear, colours and build come from him),
@@ -120,6 +121,7 @@ func build(s: Soldier, level := 0) -> void:
 	_shape = look.get("shape", {})
 	_bulk = 1.0 if look.has("shape") else float(look["bulk"])
 	_height = look["height"]
+	_greaves = s.armor.any(func(p): return p["id"] == "greaves")
 	_make_materials()
 	_make_skeleton()
 	stance = Poses.guard_for(weapon_id, two_handed_weapon)
@@ -433,6 +435,8 @@ func add_armour(armor_id: String) -> Array[SlicePiece]:
 	for k in list.size():
 		var e: Dictionary = list[k]
 		var tmpl: String = e["tmpl"]
+		if armor_id == "high_boots" and tmpl == "lower_leg" and _greaves:
+			continue          # inside the greave: nobody would see it
 		var sides := ["_r", "_l"] if ArmourModels._paired(tmpl) else [""]
 		for sfx in sides:
 			var pid := tmpl if sfx == "" else ("right_" if sfx == "_r" else "left_") + tmpl

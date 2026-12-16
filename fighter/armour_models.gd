@@ -1,9 +1,10 @@
 class_name ArmourModels
 extends RefCounted
 ## Armour that adds solids on top of the body: plates, helmets, bracers,
-## gauntlets, greaves and boots. Only close up (LOD0 and LOD1); further away
+## gauntlets, greaves, boots and high boots. Only close up (LOD0 and LOD1); further away
 ## (LOD2, LOD3) armour is only the texture of the body, as it always was.
-## Padding, leather jerkins, mail and coifs are textures at every level.
+## Padding, leather jerkins, mail, coifs and all clothes (shirts, tunics,
+## coats, trousers, shoes, gloves, hoods...) are textures at every level.
 ##
 ## Each solid is built around the body part it covers, a little bigger than
 ## the part, so the part never pokes through. It is the convex hull of its
@@ -21,6 +22,7 @@ const BUDGET := {
 	"gauntlets": [16, 8],
 	"greaves": [20, 12],
 	"boots": [16, 8],
+	"high_boots": [28, 16],     # the boot (16 / 8) and a shaft up the shin (12 / 8)
 }
 
 ## Helmets wear the tiles of their own head style (FighterLook), the rest these.
@@ -32,6 +34,7 @@ const TILES := {
 	"gauntlets": {"all": "hand_gauntlet"},
 	"greaves": {"all": "shin_greave", "top": "metal_dark", "bottom": "metal_dark"},
 	"boots": {"all": "boot", "bottom": "boot_sole"},
+	"boot_shaft": {"all": "shin_boot", "top": "boot_sole", "bottom": "boot_sole"},
 	"nasal": {"all": "metal_plain"},
 }
 const HELMET_STYLE := {"leather_cap": "cap", "helm": "helm", "great_helm": "great"}
@@ -101,7 +104,7 @@ static func pieces(armor_id: String, lod: int) -> Array:
 			var pts := _around(leg, 0.0, [-0.36, 0.0], n, PI / n, 0.008)
 			pts.append_array(_around(leg, -0.36, [-0.36, 0.0], n, PI / n, 0.008))
 			out.append(_piece("lower_leg", pts, TILES["greaves"], "metal", [Vector3(0, -0.08, 0), Vector3(0, -0.3, 0)]))
-		"boots":
+		"boots", "high_boots":
 			var pts: PackedVector3Array
 			if full:
 				# Sole, toe cap and a cuff above the ankle (10 corners).
@@ -120,6 +123,15 @@ static func pieces(armor_id: String, lod: int) -> Array:
 					pts.append(Vector3(s * 0.058, -0.088, -0.23))
 					pts.append(Vector3(s * 0.058, 0.09, 0.075))
 			out.append(_piece("foot", pts, TILES["boots"], "leather", [Vector3(0, -0.04, 0.0), Vector3(0, -0.05, -0.12)]))
+			if armor_id == "high_boots":
+				# The shaft: from the ankle to below the knee, inside where
+				# greaves would go (they keep a wider margin).
+				var leg := _body("lower_leg", lod)
+				var n := 4 if full else 3
+				var turn := PI / n if n != 3 else 0.0
+				var shaft := _around(leg, -0.12, [-0.36, -0.12], n, turn, 0.005)
+				shaft.append_array(_around(leg, -0.36, [-0.36, -0.12], n, turn, 0.005))
+				out.append(_piece("lower_leg", shaft, TILES["boot_shaft"], "leather", [Vector3(0, -0.18, 0), Vector3(0, -0.3, 0)]))
 	_cache[key] = out
 	return out
 

@@ -56,6 +56,10 @@ static func make(type_id: String, side: int, rng: RandomNumberGenerator) -> Sold
 			if entry.size() > 2:
 				material = _pick_key(rng, entry[2])
 		s.armor.append({"id": piece_id, "material": material})
+	# Clothes under it all (no dice, so the same soldiers come out as before
+	# clothes were items).
+	for piece_id in UnitTypes.clothes_of(type_id):
+		s.armor.append({"id": piece_id, "material": ArmorData.ARMOR[piece_id].get("material", "cloth")})
 	# Outermost layer first, because that is the order a blow meets them.
 	s.armor.sort_custom(func(a, b): return ArmorData.ARMOR[a["id"]]["layer"] > ArmorData.ARMOR[b["id"]]["layer"])
 

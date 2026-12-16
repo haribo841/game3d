@@ -116,24 +116,30 @@ func _test_spec_fields() -> void:
 			sides.append(n)
 		elif n.begins_with("back_") or n.begins_with("top_"):
 			backs.append(n)
-	check(faces.size() == 9 and _all_sized(faces, SPEC_SIZES["face"]), "9 faces, 64 x 64 (%d)" % faces.size())
-	check(sides.size() == 5 and _all_sized(sides, SPEC_SIZES["profile"]), "5 profiles, 32 x 64")
+	# plain, beard, helm, coif, cap (each with a beard), great helm, hood and turban (with beards)
+	check(faces.size() == 13 and _all_sized(faces, SPEC_SIZES["face"]), "13 faces, 64 x 64 (%d)" % faces.size())
+	check(sides.size() == 7 and _all_sized(sides, SPEC_SIZES["profile"]), "7 profiles, 32 x 64 (%d)" % sides.size())
 	check(_all_sized(backs, SPEC_SIZES["helmet"]), "backs and tops of the head (with the helmets) 64 x 64")
 	check(_all_sized(["eye", "ear"], Vector2i(16, 16)), "one shared eye field and one shared ear field")
 	var chest: Array = []
 	var belly: Array = []
 	for t in ["tunic", "gambeson", "jerkin", "mail"]:
 		chest.append_array([t + "_front", t + "_back", t + "_side"])
-	for t in ["tunic", "gambeson", "jerkin", "mail", "plate"]:
+	for t in ["shirt", "coat"]:
+		chest.append_array([t + "_front", t + "_back"])
+	chest.append_array(["vest_front", "skin_front"])
+	for t in ["tunic", "gambeson", "jerkin", "mail", "plate", "coat", "trousers"]:
 		belly.append_array([t + "_lower", t + "_lower_back"])
+	belly.append_array(["braies_lower", "loincloth_lower"])
 	check(_all_sized(chest, SPEC_SIZES["chest"]), "chest and back 64 x 64 for every garment")
 	check(_all_sized(belly, SPEC_SIZES["belly"]), "belly and seat 64 x 48, front and back")
 	var limbs: Array = []
 	for n in AtlasLayout.TILES:
 		if n.begins_with("sleeve_") or n.begins_with("forearm_") or n.begins_with("leg_") or n.begins_with("shin_"):
 			limbs.append(n)
-	check(limbs.size() == 12 and _all_sized(limbs, SPEC_SIZES["limb"]), "12 limb fields, 32 x 64 (%d)" % limbs.size())
-	check(_all_sized(["hand_skin", "hand_gauntlet", "boot", "foot_bare", "boot_sole", "sole_bare"],
+	check(limbs.size() == 19 and _all_sized(limbs, SPEC_SIZES["limb"]), "19 limb fields, 32 x 64 (%d)" % limbs.size())
+	check(_all_sized(["hand_skin", "hand_gauntlet", "boot", "foot_bare", "boot_sole", "sole_bare",
+			"hand_glove", "hand_mitten", "foot_sock", "shoe", "sandal", "foot_mail"],
 			SPEC_SIZES["hand_foot"]), "hands and feet 32 x 32, with their own soles")
 	check(_all_sized(["plate_front"], SPEC_SIZES["breast_front"]) and _all_sized(["plate_back"], SPEC_SIZES["breast_back"]),
 			"breastplate 128 x 128 front, 64 x 128 back")
@@ -346,6 +352,8 @@ func _test_names_used() -> void:
 	var sets := [[], ["gambeson"], ["leather_jerkin", "leather_cap", "leather_bracers", "boots"],
 			["mail_shirt", "mail_coif", "mail_leggings", "helm"],
 			["breastplate", "great_helm", "vambraces", "gauntlets", "greaves", "boots", "mail_shirt"]]
+	for a in ArmorData.ARMOR:
+		sets.append([a])
 	for armor in sets:
 		for beard in [false, true]:
 			var s := UnitFactory.make("swordsman", 0, rng)

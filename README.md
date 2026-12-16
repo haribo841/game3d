@@ -1,4 +1,4 @@
-# Game3D: the autobattler demo (Step 6, with the Armoury, the character sheet and gear quality)
+# Game3D: the autobattler demo (Step 7, with clothing and light armour)
 
 A small autobattler with Quake-style graphics. You get gold, buy regiments of
 soldiers, place them on your side of a field and press **Fight**. Then you
@@ -15,6 +15,13 @@ fair campaign price and joins the campaign shop as a regiment of your own.
 Sliders set how strong, quick and tough the soldiers are, and the body shows
 it: strong soldiers get broad shoulders and thick arms, tough ones a thick
 neck and a heavy middle, quick ones are leaner and longer-legged.
+
+Newest: **clothes and light armour** from Dwarf Fortress's clothing chart:
+shirts, tunics, vests, coats, braies, loincloths, trousers, leather leggings,
+socks, sandals, shoes, high boots, mail chausses, gloves, mittens, hoods and
+turbans (17 new pieces, 31 in all). The Armoury sorts them into tabs (Head,
+Body, Arms, Legs, Feet), every soldier now really wears his tunic and
+trousers, and each piece shows on the fighter. See `docs/CLOTHING.md`.
 
 Also new: an **Options** screen in the menu for the window size or full
 screen, how chunky the pixels are, and whether the camera turns by itself.
@@ -173,15 +180,15 @@ army may stand.
 | Levies | 30 | 75 | Cheap and many, but untrained. |
 | Spearmen | 20 | 90 | Long reach: they strike first. |
 | Swordsmen | 20 | 80 | Mail and shields; the all-rounders. |
-| Axemen | 20 | 70 | Strong, light armour; axes cut limbs off. |
-| Macemen | 20 | 75 | Maces and hammers get through armour. |
+| Axemen | 20 | 75 | Strong, light armour; axes cut limbs off. |
+| Macemen | 20 | 80 | Maces and hammers get through armour. |
 | Cutthroats | 20 | 70 | Quick and hard to hit, hardly any armour. |
-| Berserkers | 15 | 55 | Huge and fearless, no armour. |
-| Knights | 10 | 85 | Steel from head to toe, the best fighters, few. |
+| Berserkers | 15 | 60 | Huge and fearless, no armour. |
+| Knights | 10 | 90 | Steel from head to toe, the best fighters, few. |
 
 The prices were measured, not guessed: a test lets every unit type fight the
-same mixed army and counts how many it takes to win (66 knights, 142
-swordsmen or 224 levies), so a regiment's price matches how much it helps.
+same mixed army and counts how many it takes to win (64 knights, 148
+swordsmen or 238 levies), so a regiment's price matches how much it helps.
 Some units still do better against some enemies (try macemen against the
 knights of battle 7).
 
@@ -238,7 +245,12 @@ away. Right-drag to turn the camera around him, the mouse wheel zooms.
    measured again after every change. In the shop a design with an unusual
    build says so, e.g. "Swordsmen (very strong, quick) with ...".
 5. **Gear** (right): one list per slot. First the weapon and its metal, then
-   the shield, then the armour from head to feet. Metal pieces have a second
+   the shield, then the armour and clothes in five tabs by where they are
+   worn: **Head**, **Body**, **Arms**, **Legs**, **Feet** (each tab says how
+   many pieces are worn there). Clothes are layered as in Dwarf Fortress: a
+   shirt under a tunic, a vest or coat over it, then padding, mail and plate;
+   braies under trousers, socks under shoes or boots. A soldier with nothing
+   on shows bare skin. Metal pieces have a second
    list: copper, bronze, iron or steel (steel protects best). The last list
    on each line is the **quality**, Q0 (ordinary) to Q5 (masterwork): better
    work lasts longer (up to 1.35 times), and adds a little where it counts (a
@@ -446,7 +458,9 @@ section 9 about armies).
 | The build sliders' range | `STAT_MIN` and `STAT_MAX` at the top of `data/designs.gd` |
 | The Options: their defaults, ranges and the resolution list | `ui/game_settings.gd` (the screen itself is `scenes/options.gd`) |
 | The Armoury screen | `scenes/armoury.gd` |
-| The Armoury's armour slots and metals | `ARMOUR_SLOTS` and `METALS` at the top of `data/designs.gd` |
+| The Armoury's armour slots, its tabs and metals | `ARMOUR_SLOTS`, `REGIONS` and `METALS` at the top of `data/designs.gd` |
+| Clothes every unit type wears (tunic and trousers) | `CLOTHES` in `data/unit_types.gd` |
+| Which texture each armour piece or garment puts on each body part | `LOOKS` and `BARE` in `fighter/fighter_look.gd` |
 | Quality levels: durability, bonus, work time, trade value; condition steps; sharpness | `data/gear_quality.gd` (see `docs/GEAR_QUALITY.md`) |
 | What each weapon, shield and armour piece is made of (parts, points, weight) and how fast blows wear them | `data/gear_parts.gd` (`WEAR` at the bottom) |
 | Metals: edge, armour, durability, weight, hardness | `data/material_data.gd` |
@@ -462,7 +476,7 @@ section 9 about armies).
 | Wound marks, the cutting rules, limping, debris limits | see the table in `docs/INJURIES_3D.md` |
 | The textures: field sizes, roughness and metal per material, how shiny metal looks | `tools/make_textures.py` (`PROPS`, then run it) and `metal_amount` in `fighter/atlas.gdshaderinc` (see `docs/TEXTURES.md`) |
 | The shapes of the body parts (close up and middle distance) | `fighter/body_models.gd` |
-| Armour plates, helmets, bracers, gauntlets, greaves and boots | `fighter/armour_models.gd` |
+| Armour plates, helmets, bracers, gauntlets, greaves, boots and high boots | `fighter/armour_models.gd` |
 | The field, trees, rocks, hills, sky and fog | `army/battlefield.gd` |
 | Blood and sparks | `fx/effects.gd` |
 
@@ -578,6 +592,7 @@ godot --headless --path . --script res://tests/campaign_smoke.gd
 godot --headless --path . --script res://tests/armoury_smoke.gd
 godot --headless --path . --script res://tests/options_smoke.gd
 godot --headless --path . --script res://tests/gear_tests.gd
+godot --headless --path . --script res://tests/clothing_tests.gd
 godot --headless --path . --script res://tests/gear_grades.gd
 godot --headless --path . --script res://tests/price_designs.gd
 godot --headless --path . --script res://tests/campaign_check.gd
@@ -606,7 +621,10 @@ that the Options are saved, cleaned up when broken, and reach every screen
 (`options_smoke`, also with its own save file), the gear rules (`gear_tests`:
 the spec's breastplate numbers, old saves loading as Q0, wear, straps,
 broken blades and shields, sharpness, and that detailed and quick fights wear
-gear by about the same amount), the 72 gear versions side by side
+gear by about the same amount), the clothes (`clothing_tests`: every piece
+has numbers, wear parts, a slot, a look and its textures, the layers are in
+order, ordinary soldiers look exactly as before, old designs get their
+tunic and trousers, the Armoury's tabs), the 72 gear versions side by side
 (`gear_grades`, about two minutes; `-- write` saves `docs/GEAR_GRADES.txt`),
 how the Armoury's prices compare with the shop (`price_designs`, add `-- field`
 for the real-battle check, about ten minutes), that every campaign battle can be won with its gold

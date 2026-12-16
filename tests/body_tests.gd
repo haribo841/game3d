@@ -374,6 +374,9 @@ func _test_sheet() -> void:
 	root.add_child(sheet)
 	for i in 3:
 		await process_frame
+	# The sheet opens on a random person, who is left-handed one time in nine:
+	# the checks below are for a right-hander.
+	sheet.person.dominant = "right"
 	sheet.select_part("right_finger_index")
 	check(sheet.selected == "right_finger_index", "a part can be picked")
 	sheet.cut_selected()

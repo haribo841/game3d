@@ -53,8 +53,11 @@ sword 60/36/24/12 (blade 24, guard 12, grip 16, pommel 8), longsword
 texture of the body, as before): breastplate 64/32 (cuirass 44 and a skirt of
 plates 20), leather cap 24/12, helm 48/24 (with a nose guard close up), great
 helm 64/32, leather bracer 12/8, vambrace 20/12, gauntlet 16/8, greave 20/12,
-boot 16/8. Padding, leather jerkins, mail, coifs and mail leggings are
-textures at every level. The most armour, 272 / 144.
+boot 16/8, high boot 28/16 (the boot and a shaft up the shin, added with the
+clothes on 15 December 2026, `docs/CLOTHING.md`). Padding, leather jerkins,
+mail, coifs, mail leggings and all clothes are textures at every level. The
+most armour, 272 / 144 (also with high boots: under greaves they leave out
+the shaft, which the greave hides, in the crowd too).
 
 **The test loadouts** (whole soldier):
 

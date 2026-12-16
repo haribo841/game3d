@@ -4,8 +4,9 @@ extends Control
 ## Put together your own regiments: pick who the soldiers are (a unit type:
 ## their training), how they are built (strength, agility and toughness
 ## sliders, which also change how the body looks), then their weapon, shield
-## and every piece of armour, what the metal is, and how well each piece is
-## made (quality Q0 ordinary .. Q5 masterwork, picked apart from the metal).
+## and every piece of armour and clothing (in tabs by where it is worn:
+## head, body, arms, legs, feet), what the metal is, and how well each piece
+## is made (quality Q0 ordinary .. Q5 masterwork, picked apart from the metal).
 ## The fighter in the middle shows it at once.
 ## Each design gets a campaign price, measured by letting it fight practice
 ## duels (see combat/design_rater.gd), and shows up in the campaign shop.
@@ -24,6 +25,8 @@ const WEAPON_ORDER := ["dagger", "sword", "longsword", "hatchet", "battle_axe", 
 const AREAS := [["Head", ["head"]], ["Neck", ["neck"]], ["Chest", ["upper_body"]],
 		["Belly", ["lower_body"]], ["Arms", ["upper_arm", "lower_arm"]], ["Hands", ["hand"]],
 		["Legs", ["upper_leg", "lower_leg"]], ["Feet", ["foot"]]]
+## What the box under the gear lists says until a piece is picked.
+const HINT := "[color=#8a8072]The tabs above group armour and clothes by where they are worn. Pick a piece from a list to put it on, its metal, and how well it is made (Q0 ordinary to Q5 masterwork). Hover over a piece in a list to see what it does.[/color]"
 const BAR_MAX := 80.0                  # cutting protection that fills a bar
 const BAR_W := 90.0                    # bar length in pixels
 const RATE_BUDGET_MS := 7.0            # practice duels per frame (milliseconds)
@@ -66,6 +69,9 @@ var shield_q: OptionButton
 var slot_options := {}                 # slot id -> OptionButton
 var slot_mats := {}                    # slot id -> OptionButton (metal pieces only)
 var slot_qs := {}                      # slot id -> OptionButton (quality Q0..Q5)
+var slot_rows := {}                    # slot id -> its row (shown when its tab is)
+var region := "body"                   # the armour tab shown (Designs.REGIONS)
+var region_buttons := {}               # region id -> its tab Button
 var all_q: OptionButton
 var piece_info: RichTextLabel
 var bars := {}                         # area label -> [ColorRect, Label]
@@ -108,6 +114,7 @@ func _ready() -> void:
 	lamp.light_color = Color(1.0, 0.88, 0.72)
 	cam.add_child(lamp)
 	_build_ui()
+	show_region(region)
 	if Designs.all().is_empty():
 		Designs.add(Designs.standard("swordsman", 11))
 	select(Designs.key_of(Designs.all()[0]))
@@ -126,6 +133,8 @@ func select(key: String) -> void:
 	_fill_list()
 	_show_design()
 	_gear_changed(false)
+	if piece_info != null:
+		piece_info.text = HINT
 
 
 func new_design() -> void:
@@ -522,6 +531,26 @@ func _show_gear() -> void:
 		var metal: bool = e != null and ArmorData.ARMOR[e[0]]["metal"]
 		_fill_materials(slot_mats[s["id"]], Designs.METALS if metal else [], e[1] if metal else "")
 		_show_quality(slot_qs[s["id"]], e != null, int(e[2]) if e != null and e.size() > 2 else 0)
+	_show_tab_counts()
+
+
+## Shows the armour rows of one tab (head, body, arms, legs, feet).
+func show_region(rid: String) -> void:
+	region = rid
+	for s in Designs.ARMOUR_SLOTS:
+		slot_rows[s["id"]].visible = s["region"] == rid
+	for r in region_buttons:
+		region_buttons[r].button_pressed = r == rid
+
+
+## Each tab says how many pieces are worn there: "Body 3".
+func _show_tab_counts() -> void:
+	for r in Designs.REGIONS:
+		var n := 0
+		for s in Designs.ARMOUR_SLOTS:
+			if s["region"] == r[0] and design["armour"].has(s["id"]):
+				n += 1
+		region_buttons[r[0]].text = "%s %d" % [r[1], n] if n > 0 else r[1]
 
 
 ## A quality list: hidden when there is no piece in that row.
@@ -864,6 +893,26 @@ func _build_ui() -> void:
 	shield_q = _quality_option()
 	shield_q.item_selected.connect(func(i: int) -> void: set_shield_quality(i))
 	_gear_row(rc, "Shield", shield_option, shield_rim, shield_q)
+	# Tabs: armour and clothes by where they are worn.
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 2)
+	rc.add_child(tabs)
+	for r in Designs.REGIONS:
+		var rid: String = r[0]
+		var b := Button.new()
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 13)
+		b.text = r[1]
+		var names: Array[String] = []
+		for s in Designs.ARMOUR_SLOTS:
+			if s["region"] == rid:
+				names.append(str(s["name"]).to_lower())
+		b.tooltip_text = "%s: %s." % [r[1], ", ".join(names)]
+		b.pressed.connect(func() -> void: show_region(rid))
+		tabs.add_child(b)
+		region_buttons[rid] = b
 	for s in Designs.ARMOUR_SLOTS:
 		var slot: String = s["id"]
 		var opt := OptionButton.new()
@@ -877,7 +926,7 @@ func _build_ui() -> void:
 		mat.item_selected.connect(func(i: int) -> void: set_piece_material(slot, mat.get_item_metadata(i)))
 		var qo := _quality_option()
 		qo.item_selected.connect(func(i: int) -> void: set_piece_quality(slot, i))
-		_gear_row(rc, s["name"], opt, mat, qo)
+		slot_rows[slot] = _gear_row(rc, s["name"], opt, mat, qo)
 		slot_options[slot] = opt
 		slot_mats[slot] = mat
 		slot_qs[slot] = qo
@@ -888,7 +937,7 @@ func _build_ui() -> void:
 	piece_info.add_theme_font_size_override("normal_font_size", 12)
 	piece_info.add_theme_font_size_override("bold_font_size", 12)
 	piece_info.add_theme_color_override("default_color", TEXT)
-	piece_info.text = "[color=#8a8072]Pick a piece from a list to put it on, its metal, and how well it is made (Q0 ordinary to Q5 masterwork). Hover over a piece in a list to see what it does.[/color]"
+	piece_info.text = HINT
 	rc.add_child(piece_info)
 	rc.add_child(HSeparator.new())
 	var prot := _label(rc, "Protection: cutting force stopped (gaps counted)", TEXT, 12)
@@ -942,7 +991,7 @@ func _build_ui() -> void:
 	_label(bc, "Right-drag: turn the camera   Wheel: zoom   Space: swing   L: level of detail   Esc: back", DIM, 11)
 
 
-func _gear_row(parent: Control, label: String, opt: OptionButton, mat: OptionButton, qual: OptionButton) -> void:
+func _gear_row(parent: Control, label: String, opt: OptionButton, mat: OptionButton, qual: OptionButton) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
 	parent.add_child(row)
@@ -969,6 +1018,7 @@ func _gear_row(parent: Control, label: String, opt: OptionButton, mat: OptionBut
 		o.fit_to_longest_item = false
 		o.set_anchors_preset(Control.PRESET_FULL_RECT)
 		box.add_child(o)
+	return row
 
 
 static var _no_arrow: ImageTexture

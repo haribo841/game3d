@@ -116,6 +116,42 @@ const ARMOUR := {
 		"straps": {"role": "strap", "mat": "leather", "hp": 35, "kg": 0.1, "words": STRAP_WORDS, "label": "straps"}}},
 	"boots": {"parts": {
 		"leather": {"role": "cover", "mat": "item", "hp": 60, "kg": 1.5, "words": LEATHER_WORDS, "label": ""}}},
+	# Clothes: little to wear out, but a torn sleeve stops nothing.
+	"shirt": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 25, "kg": 0.3, "words": CLOTH_WORDS, "label": ""}}},
+	"tunic": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 30, "kg": 0.6, "words": CLOTH_WORDS, "label": ""}}},
+	"vest": {"parts": {
+		"leather": {"role": "cover", "mat": "item", "hp": 45, "kg": 1.0, "words": LEATHER_WORDS, "label": ""}}},
+	"coat": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 45, "kg": 2.0, "words": CLOTH_WORDS, "label": ""}}},
+	"loincloth": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 15, "kg": 0.1, "words": CLOTH_WORDS, "label": ""}}},
+	"braies": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 20, "kg": 0.2, "words": CLOTH_WORDS, "label": ""}}},
+	"trousers": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 30, "kg": 0.6, "words": CLOTH_WORDS, "label": ""}}},
+	"leggings": {"parts": {
+		"leather": {"role": "cover", "mat": "item", "hp": 50, "kg": 1.5, "words": LEATHER_WORDS, "label": ""}}},
+	"socks": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 15, "kg": 0.1, "words": CLOTH_WORDS, "label": ""}}},
+	"sandals": {"parts": {
+		"leather": {"role": "cover", "mat": "item", "hp": 25, "kg": 0.4, "words": LEATHER_WORDS, "label": ""},
+		"laces": {"role": "strap", "mat": "leather", "hp": 20, "kg": 0.05, "words": STRAP_WORDS, "label": "straps"}}},
+	"shoes": {"parts": {
+		"leather": {"role": "cover", "mat": "item", "hp": 40, "kg": 0.8, "words": LEATHER_WORDS, "label": ""}}},
+	"high_boots": {"parts": {
+		"leather": {"role": "cover", "mat": "item", "hp": 70, "kg": 2.0, "words": LEATHER_WORDS, "label": ""}}},
+	"chausses": {"parts": {
+		"rings": {"role": "cover", "mat": "item", "hp": 80, "kg": 4.0, "words": MAIL_WORDS, "label": ""}}},
+	"gloves": {"parts": {
+		"leather": {"role": "cover", "mat": "item", "hp": 35, "kg": 0.2, "words": LEATHER_WORDS, "label": ""}}},
+	"mittens": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 25, "kg": 0.2, "words": CLOTH_WORDS, "label": ""}}},
+	"hood": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 30, "kg": 0.4, "words": CLOTH_WORDS, "label": ""}}},
+	"turban": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 40, "kg": 0.5, "words": CLOTH_WORDS, "label": ""}}},
 }
 
 const SHIELDS := {

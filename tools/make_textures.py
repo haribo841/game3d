@@ -839,6 +839,243 @@ def small_tiles():
     SMALL.append(Tile("cap_straw", n, n).set(straw_cut, "none", rough=0.95))
 
 
+# ============================================================== clothes
+# The clothes and light armour of the first batch from Dwarf Fortress's
+# clothing chart (shirt, vest, coat, braies, loincloth, trousers, leather
+# leggings, socks, sandals, shoes, high boots, mail chausses, gloves,
+# mittens, hood, turban) and bare skin. Drawn after everything else, from a
+# copy of the random numbers, so the older fields stay exactly as they were.
+
+LINEN = np.array([0.86, 0.82, 0.71])     # undyed linen: shirts, braies, loincloths (not tinted)
+
+
+def linen(h, w):
+    y, x = yy(h, w)
+    v = 0.9 + 0.07 * fbm(h, w, 3, 2) + ((x + y) % 2) * 0.025 + speckle(h, w, 0.03)
+    return np.clip(LINEN * v[..., None], 0, 1)
+
+
+def folds(h, w, along="y", k=0.7, amount=0.06):
+    """Soft folds of cloth: stripes of shade along the given direction."""
+    y, x = yy(h, w)
+    n = fbm(h, w, 2, 2)
+    t = x if along == "y" else y
+    return amount * np.sin(t * k / S + n * 5)
+
+
+def wool(h, w):
+    """Heavier, coarser cloth for coats and hoods."""
+    y, x = yy(h, w)
+    rib = ((x // 2 + y // 3) % 2) * 0.05
+    return gray(0.7 + 0.16 * fbm(h, w, 3, 3) + rib + speckle(h, w, 0.05))
+
+
+def clothing_tiles():
+    T = 64
+    oy, ox = old(T, T, 32, 32)
+
+    # Shirt: undyed linen, a slit at the neck with laces, folds.
+    sf = Tile("shirt_front", T, T, "none")
+    sf.set(linen(T, T) * (1 + folds(T, T))[..., None], "none")
+    slit = (oy < 9) & (np.abs(ox - 16) < (9 - oy) * 0.33 + 0.6)
+    sf.set(skin_detail(T, T), "skin", slit)
+    laces = (oy < 8) & ((np.abs(np.abs(ox - 16) - (9 - oy) * 0.33 - 0.9) < 0.45) | ((np.floor(oy) % 3 == 0) & (np.abs(ox - 16) < 2.2))) & ~slit
+    sf.set(flat(T, T, 0.5) * LINEN, "none", laces)
+    sf.set(linen(T, T) * 0.8, "none", (oy < 1.2) & ~slit)          # collar
+    add(sf)
+    add(Tile("shirt_back", T, T, "none").set(linen(T, T) * (1 + folds(T, T, k=0.5))[..., None], "none"))
+
+    # Leather vest: closed down the front with toggles; the tunic shows at the neck.
+    vf = Tile("vest_front", T, T).set(leather_detail(T, T), "leather")
+    v_neck = (oy < 10) & (np.abs(ox - 16) < (10 - oy) * 0.55)
+    vf.set(detail(TUNIC_PLAIN, "cloth"), "cloth", v_neck)
+    edge = (np.abs(ox - 16) < 0.6) & (oy >= 10)
+    vf.set(flat(T, T, 0.38), "leather", edge)
+    vf.set(flat(T, T, 0.45), "leather", (np.abs(np.abs(ox - 16) - (10 - oy) * 0.55) < 0.6) & (oy < 10))
+    for ty in (13, 18, 23, 28):
+        vf.set(flat(T, T, 0.9), "wood", (np.abs(oy - ty) < 0.8) & (np.abs(ox - 16) < 1.6))
+    vf.set(flat(T, T, 0.5), "leather", (ox < 1.2) | (ox >= 30.8))      # armhole seams
+    add(vf)
+
+    # Coat: heavy wool in the side's colour (darker than the tunic), a collar,
+    # opening down the front with toggles, a belt; long skirts and sleeves.
+    def coat(h, w):
+        return wool(h, w) * 0.78
+
+    cf = Tile("coat_front", T, T).set(coat(T, T), "cloth")
+    cf.set(coat(T, T) * 0.7, "cloth", (oy < 3) & (np.abs(ox - 16) < 9))          # collar
+    cf.set(flat(T, T, 0.3), "cloth", (np.abs(ox - 16) < 0.5) & (oy >= 2))          # the opening
+    for ty in (6, 11, 16, 21):
+        cf.set(flat(T, T, 0.85), "leather", (np.abs(oy - ty) < 0.7) & (np.abs(ox - 16) < 2.2))
+    cf.set(leather_detail(T, T) * 0.75, "leather", oy >= 28.5)
+    add(cf)
+    cb = Tile("coat_back", T, T).set(coat(T, T) * (1 + folds(T, T, k=0.4))[..., None], "cloth")
+    cb.set(coat(T, T) * 0.7, "cloth", oy < 2.5)
+    cb.set(leather_detail(T, T) * 0.75, "leather", oy >= 28.5)
+    add(cb)
+    LW, LH = 64, 48
+    ly, lx = old(LH, LW, 32, 32)
+    belt = (ly >= 1) & (ly < 5)
+    buckle = belt & (lx >= 14) & (lx < 18)
+    for suffix in ("", "_back"):
+        t = Tile("coat_lower" + suffix, LW, LH).set(coat(LH, LW) * (1 + folds(LH, LW, k=0.6, amount=0.09))[..., None], "cloth")
+        t.set(leather_detail(LH, LW) * 0.75, "leather", belt)
+        if not suffix:
+            t.set(flat(LH, LW, 0.25), "cloth", (np.abs(lx - 16) < 0.6) & (ly >= 5))   # split skirt
+            t.set(flat(LH, LW, 0.9), "metal", buckle, rough=0.6)
+        else:
+            t.set(flat(LH, LW, 0.3), "cloth", (np.abs(lx - 16) < 0.5) & (ly >= 18))   # riding slit
+        t.set(coat(LH, LW) * 0.65, "cloth", ly >= 30.5)                                  # hem
+        add(t)
+
+    # Bare chest: skin with the shading of the chest and belly.
+    sk = Tile("skin_front", T, T).set(skin_detail(T, T), "skin")
+    pecs = (((ox - 10) ** 2 / 40 + (oy - 8) ** 2 / 12 <= 1) | ((ox - 22) ** 2 / 40 + (oy - 8) ** 2 / 12 <= 1))
+    sk.set(skin_detail(T, T) * 1.03, "skin", pecs)
+    under = (np.abs(oy - 11.5) < 0.6) & (np.abs(ox - 16) > 1.5) & (np.abs(ox - 16) < 9)
+    sk.set(skin_detail(T, T) * 0.92, "skin", under)
+    sk.set(skin_detail(T, T) * 0.95, "skin", (np.abs(ox - 16) < 0.5) & (oy > 4) & (oy < 24))
+    for cx in (10, 22):
+        sk.set(skin_detail(T, T) * 0.8, "skin", (ox - cx) ** 2 + (oy - 9.5) ** 2 < 0.5)
+    sk.set(skin_detail(T, T) * 0.94, "skin", ((np.abs(oy - 16.5) < 0.4) | (np.abs(oy - 21) < 0.4)) & (np.abs(ox - 16) > 1) & (np.abs(ox - 16) < 5))
+    sk.set(skin_detail(T, T) * 0.75, "skin", (ox - 16) ** 2 + (oy - 26) ** 2 < 0.6)     # navel
+    add(sk)
+
+    # Trousers where the tunic doesn't cover them: belt, fly, seat seam.
+    leg = detail(TROUSERS[8:8 + LH], "cloth2")
+    trousers = np.concatenate([leg, leg[:, ::-1]], axis=1)       # both legs of leg_trousers side by side
+    for suffix in ("", "_back"):
+        t = Tile("trousers_lower" + suffix, LW, LH).set(trousers, "cloth2")
+        t.set(leather_detail(LH, LW) * 0.8, "leather", belt)
+        if not suffix:
+            t.set(flat(LH, LW, 0.9), "metal", buckle, rough=0.6)
+            t.set(trousers * 0.75, "cloth2", (np.abs(lx - 16) < 0.5) & (ly >= 5) & (ly < 22))
+        else:
+            t.set(trousers * 0.75, "cloth2", (np.abs(lx - 16) < 0.5) & (ly >= 5))
+        add(t)
+
+    # Braies: loose linen drawers tied at the waist.
+    br = Tile("braies_lower", LW, LH, "none").set(linen(LH, LW) * (1 + folds(LH, LW, k=0.9, amount=0.08))[..., None], "none")
+    br.set(linen(LH, LW) * 0.72, "none", (ly >= 1) & (ly < 3))
+    br.set(linen(LH, LW) * 0.6, "none", (np.abs(lx - 16) < 2.5) & (ly >= 3) & (ly < 9) & (np.abs(lx - 16 - (ly - 3) * 0.25) < 0.5))
+    add(br)
+    # Loincloth: a linen band round the hips and a flap in front, skin below.
+    lc = Tile("loincloth_lower", LW, LH).set(skin_detail(LH, LW), "skin")
+    band = ly < 9
+    flap = (np.abs(lx - 16) < 5.5 - ly * 0.06) & (ly < 24)
+    lc.set(linen(LH, LW) * (1 + folds(LH, LW, k=1.1, amount=0.07))[..., None], "none", band | flap)
+    lc.set(linen(LH, LW) * 0.7, "none", (ly >= 8) & (ly < 9) & ~flap)
+    lc.set(skin_detail(LH, LW) * 0.8, "skin", (ly >= 9) & (ly < 10) & ~flap)
+    add(lc)
+
+    # Limbs (top of the tile = towards the body).
+    W, H = 32, 64
+    ay, ax = old(H, W, 32, 16)
+    add(Tile("sleeve_shirt", W, H, "none").set(linen(H, W) * (1 + folds(H, W, along="x", k=1.2))[..., None], "none"))
+    sc = Tile("sleeve_coat", W, H).set(coat(H, W) * (1 + folds(H, W, along="x", k=1.0))[..., None], "cloth")
+    sc.set(coat(H, W) * 0.62, "cloth", ay >= 28)                                        # cuff
+    add(sc)
+    lb = Tile("leg_braies", W, H, "none").set(linen(H, W) * (1 + folds(H, W, along="x", k=1.3, amount=0.08))[..., None], "none")
+    lb.set(linen(H, W) * 0.65, "none", (ay >= 27) & (ay < 28.5))                       # tie below the knee
+    lb.set(skin_detail(H, W), "skin", ay >= 28.5)
+    add(lb)
+    hairs = (rng.random((H, W)) > 0.93) * 0.1
+    add(Tile("leg_skin", W, H).set(gray(0.9 + 0.06 * fbm(H, W, 2, 2) + speckle(H, W, 0.025) - hairs), "skin"))
+    ll = Tile("leg_leather", W, H).set(leather_detail(H, W), "leather")
+    ll.set(flat(H, W, 0.42), "leather", (np.abs(ax - 3) < 0.4) & (np.floor(ay) % 2 == 0))   # stitched seam
+    add(ll)
+    sl = Tile("shin_leather", W, H).set(leather_detail(H, W), "leather")
+    lace = (np.abs(np.abs(ax - 8) - np.abs((ay % 4) - 2) * 1.2) < 0.5) & (np.abs(ax - 8) < 3)
+    sl.set(flat(H, W, 0.35), "leather", lace)
+    add(sl)
+    sb = Tile("shin_boot", W, H).set(leather_detail(H, W) * 0.95, "leather")
+    sb.set(leather_detail(H, W) * 0.62, "leather", ay < 3)                               # turned-down top
+    sb.set(leather_detail(H, W) * 0.8, "leather", (np.floor(ay) % 7 == 5) & (ay > 4))     # creases
+    add(sb)
+
+    n = 32
+    hy, hx = old(n, n, 16, 16)
+    g = Tile("hand_glove", n, n).set(leather_detail(n, n), "leather")
+    g.set(flat(n, n, 0.45), "leather", (hy >= 11) & (hy < 11.5) & (np.floor(hx) % 4 != 3))
+    g.set(leather_detail(n, n) * 0.7, "leather", hy < 2.5)                               # cuff
+    add(g)
+    m = Tile("hand_mitten", n, n).set(wool(n, n), "cloth2")
+    m.set(wool(n, n) * 0.7, "cloth2", (hy < 3) & (np.floor(hx) % 2 == 0))               # ribbed cuff
+    add(m)
+    so = Tile("foot_sock", n, n).set(wool(n, n) * (1 - 0.08 * (np.floor(hy) % 2 == 0))[..., None], "cloth2")
+    add(so)
+    sh = Tile("shoe", n, n).set(leather_detail(n, n) * 0.85, "leather")
+    sh.set(skin_detail(n, n) * 0.9, "skin", hy < 2)                                     # ankle shows above the shoe
+    sh.set(flat(n, n, 0.3), "leather", (hy >= 4) & (hy < 4.8))                         # strap
+    sh.set(flat(n, n, 0.9), "metal", (hy >= 3.6) & (hy < 5.2) & (hx >= 11) & (hx < 13), rough=0.6)
+    add(sh)
+    sa = Tile("sandal", n, n).set(skin_detail(n, n) * 0.92, "skin")
+    straps = (np.abs(((hx + hy) % 6) - 3) < 0.7) | (np.abs(((hx - hy) % 6) - 3) < 0.7)
+    sa.set(leather_detail(n, n) * 0.8, "leather", straps & (hy > 2) & (hy < 13))
+    sa.set(leather_detail(n, n) * 0.6, "leather", hy >= 13)                             # sole edge
+    add(sa)
+    add(Tile("foot_mail", n, n).set(mail_detail(n, n), "metal", rough=0.7))
+    add(Tile("neck_hood", n, n).set(wool(n, n), "cloth2"))
+
+    # Hood (cloth2 wool) and turban (linen wrapped in the side's colour).
+    face = next(t for t in TILES if t.name == "face_plain")
+    beard = next(t for t in TILES if t.name == "face_beard")
+    hy, hx = old(FH, FW, 40, 32)
+
+    def hood_over(src, name):
+        t = src.copy(name)
+        opening = ((hx - 16) / 11.5) ** 2 + ((hy - 21.5) / 13.5) ** 2
+        t.set(wool(FH, FW) * (1 + folds(FH, FW, k=0.8))[..., None], "cloth2", opening > 1)
+        t.set(wool(FH, FW) * 0.72, "cloth2", (opening > 1) & (opening <= 1.22))
+        return t
+
+    def turban_over(src, name):
+        t = src.copy(name)
+        wrap = hy < 13
+        bands = np.abs(((hx * 0.5 + hy) % 4) - 2) < 0.5
+        t.set(cloth_detail(FH, FW) * 1.08, "cloth", wrap)
+        t.set(cloth_detail(FH, FW) * 0.8, "cloth", wrap & bands)
+        t.set(cloth_detail(FH, FW) * 0.7, "cloth", (hy >= 12) & (hy < 13))
+        return t
+
+    add(hood_over(face, "face_hood"))
+    add(hood_over(beard, "face_hood_beard"))
+    add(turban_over(face, "face_turban"))
+    add(turban_over(beard, "face_turban_beard"))
+
+    py, px = old(PH, PW, 40, 32)
+    t = Tile("side_hood", PW, PH).set(wool(PH, PW) * (1 + folds(PH, PW, k=0.8))[..., None], "cloth2")
+    cheek = (px >= 26) & (py >= 10) & (py < 34)
+    t.set(skin_detail(PH, PW), "skin", cheek)
+    t.set(wool(PH, PW) * 0.55, "cloth2", ~cheek & (px >= 24.5) & (py >= 9) & (py < 35))
+    add(t)
+    side = next(x for x in TILES if x.name == "side_plain").copy("side_turban")
+    bands = np.abs(((px * 0.5 + py) % 4) - 2) < 0.5
+    side.set(cloth_detail(PH, PW) * 1.08, "cloth", py < 16)
+    side.set(cloth_detail(PH, PW) * 0.8, "cloth", (py < 16) & bands)
+    add(side)
+
+    bk = Tile("back_hood", FW, FH).set(wool(FH, FW) * (1 + folds(FH, FW, k=0.6))[..., None], "cloth2")
+    bk.set(wool(FH, FW) * 0.7, "cloth2", np.abs(hx - 16) < 0.5)                          # seam
+    add(bk)
+    bt = next(x for x in TILES if x.name == "back_plain").copy("back_turban")
+    bands = np.abs(((hx * 0.5 + hy) % 4) - 2) < 0.5
+    bt.set(cloth_detail(FH, FW) * 1.08, "cloth", hy < 17)
+    bt.set(cloth_detail(FH, FW) * 0.8, "cloth", (hy < 17) & bands)
+    bt.set(cloth_detail(FH, FW) * 0.95, "cloth", (hy >= 15) & (hy < 27) & (np.abs(hx - 16) < 2.5))   # loose end
+    add(bt)
+    ty, tx = old(FH, FW, 32, 32)
+    tp = Tile("top_hood", FW, FH).set(wool(FH, FW), "cloth2")
+    tp.set(wool(FH, FW) * 0.7, "cloth2", np.abs(tx - 16) < 0.5)
+    add(tp)
+    r = np.sqrt((tx - 16) ** 2 + (ty - 16) ** 2)
+    ang = np.arctan2(ty - 16, tx - 16)
+    spiral = np.abs(((r + ang * 1.3) % 4) - 2) < 0.6
+    tt = Tile("top_turban", FW, FH).set(cloth_detail(FH, FW) * 1.08, "cloth")
+    tt.set(cloth_detail(FH, FW) * 0.8, "cloth", spiral)
+    add(tt)
+
+
 # ============================================================ arena textures
 
 def arena_textures():
@@ -938,6 +1175,35 @@ def pack(tiles, width, height):
     return place, y + shelf_h
 
 
+def pack_tight(tiles, width, height):
+    """Packs closer than pack(): biggest fields first, each at the highest,
+    then leftmost, free place where it fits (on a grid of ALIGN pixels, so
+    every field with its margin still starts on a multiple of ALIGN). The
+    big atlas needs it since the clothes were added."""
+    gw, gh = width // ALIGN, height // ALIGN
+    free = np.ones((gh, gw), dtype=bool)
+    order = sorted(tiles, key=lambda t: (-padded(t)[1], -padded(t)[0], t.name))
+    place = {}
+    used = 0
+    for t in order:
+        w, h = padded(t)
+        if w % ALIGN or h % ALIGN:
+            raise ValueError(f"Unaligned atlas tile {t.name}")
+        cw, ch = w // ALIGN, h // ALIGN
+        # Summed-area table: how many free cells each candidate rectangle has.
+        sat = np.zeros((gh + 1, gw + 1), dtype=np.int32)
+        sat[1:, 1:] = free.astype(np.int32).cumsum(0).cumsum(1)
+        fits = (sat[ch:, cw:] - sat[:-ch, cw:] - sat[ch:, :-cw] + sat[:-ch, :-cw]) == cw * ch
+        spots = np.argwhere(fits)
+        if spots.size == 0:
+            raise ValueError(f"No room in the atlas for {t.name}")
+        gy, gx = spots[0]
+        free[gy:gy + ch, gx:gx + cw] = False
+        place[t.name] = (int(gx) * ALIGN, int(gy) * ALIGN)
+        used = max(used, (gy + ch) * ALIGN)
+    return place, used
+
+
 def edge_pad(a):
     """The field with MARGIN pixels of its own edge repeated round it."""
     pad = ((MARGIN, MARGIN), (MARGIN, MARGIN)) + ((0, 0),) * (a.ndim - 2)
@@ -990,7 +1256,7 @@ def mask_levels(grp, props):
 
 
 def write_atlas():
-    place, used = pack(TILES, ATLAS_W, ATLAS_H)
+    place, used = pack_tight(TILES, ATLAS_W, ATLAS_H)
     albedo, grp, props = draw_atlas(TILES, place, ATLAS_W, ATLAS_H)
     rgba = np.concatenate([to8(albedo), np.full((ATLAS_H, ATLAS_W, 1), 255, np.uint8)], axis=-1)
     Image.fromarray(rgba, "RGBA").save(TEX / "fighter_albedo.png")
@@ -1153,6 +1419,11 @@ def main():
     gear_tiles()
     prop_tiles()
     small_tiles()
+    # The clothes use random numbers too: draw them from a copy, so the
+    # small atlas and the blend map below come out as before.
+    saved = rng.bit_generator.state
+    clothing_tiles()
+    rng.bit_generator.state = saved
     write_atlas()
     write_small()
     rng.bit_generator.state = ARENA_RNG_STATE

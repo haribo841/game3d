@@ -25,20 +25,34 @@ const SAVE_PATH := "user://designs.cfg"
 const KEY_PREFIX := "my:"
 const MAX_DESIGNS := 24
 
-## Armour slots, in the order the editor shows them. Each slot holds at most
-## one piece; every piece in ArmorData.ARMOR is in exactly one slot.
+## Armour and clothes slots, in the order the editor shows them, grouped by
+## where they are worn (the editor's tabs, like Dwarf Fortress's headwear,
+## bodywear, handwear, legwear and footwear). Each slot holds at most one
+## piece; every piece in ArmorData.ARMOR is in exactly one slot.
+const REGIONS := [["head", "Head"], ["body", "Body"], ["arms", "Arms"], ["legs", "Legs"], ["feet", "Feet"]]
 const ARMOUR_SLOTS := [
-	{"id": "head", "name": "Helmet", "pieces": ["leather_cap", "helm", "great_helm"]},
-	{"id": "neck", "name": "Coif", "pieces": ["mail_coif"]},
-	{"id": "padding", "name": "Padding", "pieces": ["gambeson"]},
-	{"id": "body", "name": "Body", "pieces": ["leather_jerkin", "mail_shirt"]},
-	{"id": "plate", "name": "Chest plate", "pieces": ["breastplate"]},
-	{"id": "forearms", "name": "Forearms", "pieces": ["leather_bracers", "vambraces"]},
-	{"id": "hands", "name": "Hands", "pieces": ["gauntlets"]},
-	{"id": "legs", "name": "Legs", "pieces": ["mail_leggings"]},
-	{"id": "shins", "name": "Shins", "pieces": ["greaves"]},
-	{"id": "feet", "name": "Feet", "pieces": ["boots"]},
+	{"id": "head", "region": "head", "name": "Headgear", "pieces": ["leather_cap", "helm", "great_helm", "turban"]},
+	{"id": "hood", "region": "head", "name": "Hood", "pieces": ["hood"]},
+	{"id": "neck", "region": "head", "name": "Coif", "pieces": ["mail_coif"]},
+	{"id": "shirt", "region": "body", "name": "Shirt", "pieces": ["shirt"]},
+	{"id": "tunic", "region": "body", "name": "Tunic", "pieces": ["tunic"]},
+	{"id": "coat", "region": "body", "name": "Vest, coat", "pieces": ["vest", "coat"]},
+	{"id": "padding", "region": "body", "name": "Padding", "pieces": ["gambeson"]},
+	{"id": "body", "region": "body", "name": "Armour", "pieces": ["leather_jerkin", "mail_shirt"]},
+	{"id": "plate", "region": "body", "name": "Chest plate", "pieces": ["breastplate"]},
+	{"id": "forearms", "region": "arms", "name": "Forearms", "pieces": ["leather_bracers", "vambraces"]},
+	{"id": "hands", "region": "arms", "name": "Hands", "pieces": ["gloves", "mittens", "gauntlets"]},
+	{"id": "underwear", "region": "legs", "name": "Underwear", "pieces": ["loincloth", "braies"]},
+	{"id": "trousers", "region": "legs", "name": "Trousers", "pieces": ["trousers"]},
+	{"id": "legs", "region": "legs", "name": "Leggings", "pieces": ["leggings", "mail_leggings"]},
+	{"id": "shins", "region": "legs", "name": "Shins", "pieces": ["greaves"]},
+	{"id": "socks", "region": "feet", "name": "Socks", "pieces": ["socks"]},
+	{"id": "feet", "region": "feet", "name": "Footwear", "pieces": ["sandals", "shoes", "boots", "high_boots"]},
+	{"id": "chausses", "region": "feet", "name": "Chausses", "pieces": ["chausses"]},
 ]
+## Designs saved before clothes were items (version 1) get the clothes every
+## soldier wore then: a tunic and trousers.
+const VERSION := 2
 
 ## The build sliders: strength, agility, toughness (1.0 = an average person).
 const STATS := ["strength", "agility", "toughness"]
@@ -157,7 +171,7 @@ static func remove(key: String) -> void:
 ## A new design for unit type `base` with that type's usual gear.
 static func standard(base: String, face := 1) -> Dictionary:
 	var d := {"id": 0, "name": "My " + str(Campaign.UNITS[base]["name"]).to_lower(),
-			"base": base, "face": face, "build": usual_build(base)}
+			"base": base, "face": face, "build": usual_build(base), "v": VERSION}
 	apply_standard_gear(d)
 	return d
 
@@ -217,6 +231,8 @@ static func apply_standard_gear(d: Dictionary) -> void:
 		var mats: Dictionary = entry[2] if entry.size() > 2 else {}
 		var slot := slot_of(piece)
 		armour[slot] = [piece, _likeliest(mats, "iron") if ArmorData.ARMOR[piece]["metal"] else "", 0]
+	for piece in UnitTypes.clothes_of(d["base"]):
+		armour[slot_of(piece)] = [piece, "", 0]
 	d["armour"] = armour
 	d.erase("cost")
 
@@ -299,6 +315,12 @@ static func sanitize(src: Dictionary) -> Dictionary:
 			else:
 				mat = ""
 			armour[str(slot)] = [piece, mat, _quality(e[2] if e.size() > 2 else 0)]
+	# Saved before clothes were items: the tunic and trousers they wore then.
+	if int(src.get("v", 1)) < 2:
+		for piece in UnitTypes.CLOTHES:
+			if not armour.has(slot_of(piece)):
+				armour[slot_of(piece)] = [piece, "", 0]
+	d["v"] = VERSION
 	d["armour"] = armour
 	# The price is kept with the design, together with a stamp of the rules
 	# it was measured with (a newer game version measures it again).
