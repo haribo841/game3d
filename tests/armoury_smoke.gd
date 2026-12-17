@@ -254,13 +254,15 @@ func _run() -> void:
 	var odd: Dictionary = Designs.sanitize({"base": "levy", "build": {"strength": 9, "agility": "fast"}})["build"]
 	check(is_equal_approx(odd["strength"], Designs.STAT_MAX) and is_equal_approx(odd["agility"], float(Designs.usual_build("levy")["agility"])), "broken build numbers are cleaned up")
 
-	# The campaign: buy and place the steel levies.
+	# The campaign: buy and place the steel levies (a company that has won
+	# the first battle, with nobody left).
+	Company.saving = false
+	Company.current = Company.fresh(1)
 	var c = load("res://scenes/campaign.tscn").instantiate()
 	c.save_enabled = false
 	root.add_child(c)
 	await process_frame
 	c.set_process(false)
-	c.saved_plans = {}
 	c.start_plan(1)
 	c.clear_army()
 	check(c.shop_buttons.has(steel_key), "the design is in the campaign shop")
@@ -271,6 +273,7 @@ func _run() -> void:
 	check(c.place(steel_key, spots[0]["centre"]), "a design regiment can be placed")
 	check(c.place("spearman", spots[1]["centre"]), "next to a normal regiment")
 	check(c.gold_left == gold0 - steel_levies - int(Campaign.UNITS["spearman"]["cost"]), "the design costs its price")
+	var planned: Dictionary = c.company.to_dict()
 	c.start_fight()
 	var mine := 0
 	var right_gear := 0
@@ -291,18 +294,19 @@ func _run() -> void:
 			await process_frame
 	check(c.result_panel.visible, "the battle with a design plays to the end")
 	print("campaign battle 2 with steel levies + spearmen: %s after %.0f s" % ["won" if c.fb.result == 0 else "lost", c.fb.time])
-	# Going to the Armoury and back keeps the army.
-	c._save_plan()
-	Designs.resume_level = 1
+	# Going to the Armoury (from planning) and back keeps the army.
 	c.queue_free()
 	await process_frame
+	Company.current = Company.from_dict(planned)
+	Designs.resume_level = 1
 	var c2 = load("res://scenes/campaign.tscn").instantiate()
 	c2.save_enabled = false
-	c2.saved_plans = {1: [[steel_key, spots[0]["centre"].x, spots[0]["centre"].y, 900]]}
 	root.add_child(c2)
 	await process_frame
 	c2.set_process(false)
 	check(c2.phase == c2.Phase.PLAN and c2.level == 1, "back from the Armoury opens the same battle's planning")
+	check(c2.placed.size() == 2 and c2.gold_left == gold0 - steel_levies - int(Campaign.UNITS["spearman"]["cost"]),
+			"with the same army and gold (%d placed)" % c2.placed.size())
 	check(Designs.resume_level == -1, "and only once")
 	c2.queue_free()
 	await process_frame

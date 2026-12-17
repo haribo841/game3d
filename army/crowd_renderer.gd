@@ -65,6 +65,9 @@ func setup(fb: FieldBattle) -> void:
 		# greave hides the shaft), as close up.
 		if "greaves" in solid and "high_boots" in solid:
 			solid[solid.find("high_boots")] = "boots"
+		# A skirt under a longer robe is inside it, as close up.
+		for id in ArmourModels.covered_cloth(solid):
+			solid.erase(id)
 		armour_of.append(solid)
 		family[i] = CrowdMesh.family_of(lk["weapon"])
 		look_data.append_array(CrowdMesh.look_row(lk))
@@ -120,6 +123,7 @@ func _material(f: int, weapon: bool, level := 1) -> ShaderMaterial:
 		m.set_shader_parameter("arm_axis", pv["arm_axis"])
 		m.set_shader_parameter("pivot_leg_r", pv["leg_r"])
 		m.set_shader_parameter("pivot_leg_l", pv["leg_l"])
+		m.set_shader_parameter("pivot_cloak", CrowdMesh.family(f, 1)["pivots"]["cloak"])
 	materials.append(m)
 	return m
 

@@ -75,6 +75,24 @@ const LOOKS := {
 	"boots": {"foot": {"all": "boot", "bottom": "boot_sole"}},
 	"high_boots": {"foot": {"all": "boot", "bottom": "boot_sole"}, "lower_leg": "shin_boot"},
 	"chausses": {"foot": {"all": "foot_mail", "bottom": "foot_mail"}, "lower_leg": "shin_mail"},
+	# Hanging cloth. Close up its solids show it (ArmourModels); these are
+	# for far away, and for what its solids leave to the texture (a robe's
+	# chest and sleeves). A cloak or cape only has a back: its front shows
+	# what is under it.
+	"cloak": {"upper_body": {"back": "drape"}, "lower_body": {"back": "drape"}},
+	"cape": {"upper_body": {"back": "drape"}},
+	"robe": {"upper_body": {"front": "coat_front", "back": "coat_back", "all": "coat_back"},
+			"lower_body": {"back": "coat_lower_back", "all": "coat_lower"},
+			"upper_arm": "sleeve_coat", "lower_arm": "sleeve_coat", "upper_leg": "drape", "lower_leg": "drape"},
+	"dress": {"upper_body": {"front": "tunic_front", "back": "tunic_back", "all": "tunic_side"},
+			"lower_body": {"back": "tunic_lower_back", "all": "tunic_lower"}, "upper_arm": "sleeve_tunic",
+			"upper_leg": "drape", "lower_leg": "drape"},
+	"toga": {"upper_body": {"front": "toga_front", "back": ["toga_front", true], "all": "toga_drape"},
+			"lower_body": {"back": "toga_drape", "all": "toga_drape"}, "upper_arm": "toga_drape", "upper_leg": "toga_drape"},
+	"short_skirt": {"lower_body": {"back": "drape_skirt", "all": "drape_skirt"}, "upper_leg": "drape_skirt"},
+	"skirt": {"lower_body": {"back": "drape_skirt", "all": "drape_skirt"}, "upper_leg": "drape_skirt"},
+	"long_skirt": {"lower_body": {"back": "drape_skirt", "all": "drape_skirt"}, "upper_leg": "drape_skirt",
+			"lower_leg": "drape_skirt"},
 }
 ## Bare skin, where nothing is worn.
 const BARE := {
@@ -96,7 +114,7 @@ const HIDES_HAIR := ["hood", "turban"]
 static func make(s: Soldier) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(s.name) ^ (s.id * 7919)
-	var cover := outer_cover(s)
+	var cover := cover_stack(s)
 	var beard := rng.randf() < 0.45
 	var tiles := _tiles(cover, beard)
 	var metal := "iron"
@@ -111,7 +129,7 @@ static func make(s: Soldier) -> Dictionary:
 	side_cloth.a = 1.0
 	# Close up, armour with its own solids (plates, helmets...) is drawn as
 	# those solids, so the body under it shows the layer beneath.
-	var under := outer_cover(s, true)
+	var under := cover_stack(s, true)
 	var helmet := ""
 	for piece in s.armor:
 		if ArmourModels.HELMET_STYLE.has(piece["id"]):
@@ -120,8 +138,8 @@ static func make(s: Soldier) -> Dictionary:
 	style_rng.seed = (hash(s.name) ^ (s.id * 7919)) + 77
 	var hair_style := "beard" if beard else ("long" if style_rng.randf() < 0.4 else "")
 	# A hood or turban (seen, or under a helmet) hides long hair.
-	if hair_style == "long" and (_look_of(cover.get("head", ""), "head", "") in HIDES_HAIR
-			or _look_of(under.get("head", ""), "head", "") in HIDES_HAIR):
+	if hair_style == "long" and (_look_of(_top(cover, "head"), "head", "") in HIDES_HAIR
+			or _look_of(_top(under, "head"), "head", "") in HIDES_HAIR):
 		hair_style = ""
 	var look := {
 		"tiles": tiles,
@@ -186,22 +204,51 @@ static func crowd_bulk(shape: Dictionary) -> float:
 
 
 ## Which tile goes on each side of each body part, for the armour that
-## shows on each part (outer_cover) and whether he has a beard.
+## shows on each part and whether he has a beard. cover: template -> the
+## piece that shows there (outer_cover), or every piece that could, outermost
+## first (cover_stack): a piece whose look leaves out some sides of a part
+## (a cloak only has a back) lets the next one show there.
 static func _tiles(cover: Dictionary, beard: bool) -> Dictionary:
-	var lower: Dictionary = _look_of(cover.get("lower_body", ""), "lower_body", BARE["lower_body"])
-	var foot: Dictionary = _look_of(cover.get("foot", ""), "foot", BARE["foot"])
 	return {
-		"head": _head_tiles(_look_of(cover.get("head", ""), "head", BARE["head"]), beard),
-		"neck": {"all": _look_of(cover.get("neck", ""), "neck", BARE["neck"])},
-		"upper_body": _look_of(cover.get("upper_body", ""), "upper_body", BARE["upper_body"]).duplicate(),
-		"lower_body": lower.duplicate(),
-		"upper_arm": {"all": _look_of(cover.get("upper_arm", ""), "upper_arm", BARE["upper_arm"]), "top": "skin", "bottom": "skin"},
-		"lower_arm": {"all": _look_of(cover.get("lower_arm", ""), "lower_arm", BARE["lower_arm"]), "top": "skin", "bottom": "skin"},
-		"hand": {"all": _look_of(cover.get("hand", ""), "hand", BARE["hand"])},
-		"upper_leg": {"all": _look_of(cover.get("upper_leg", ""), "upper_leg", BARE["upper_leg"])},
-		"lower_leg": {"all": _look_of(cover.get("lower_leg", ""), "lower_leg", BARE["lower_leg"])},
-		"foot": foot.duplicate(),
+		"head": _head_tiles(_look_of(_top(cover, "head"), "head", BARE["head"]), beard),
+		"neck": {"all": _look_of(_top(cover, "neck"), "neck", BARE["neck"])},
+		"upper_body": _merged(cover, "upper_body"),
+		"lower_body": _merged(cover, "lower_body"),
+		"upper_arm": {"all": _look_of(_top(cover, "upper_arm"), "upper_arm", BARE["upper_arm"]), "top": "skin", "bottom": "skin"},
+		"lower_arm": {"all": _look_of(_top(cover, "lower_arm"), "lower_arm", BARE["lower_arm"]), "top": "skin", "bottom": "skin"},
+		"hand": {"all": _look_of(_top(cover, "hand"), "hand", BARE["hand"])},
+		"upper_leg": {"all": _look_of(_top(cover, "upper_leg"), "upper_leg", BARE["upper_leg"])},
+		"lower_leg": {"all": _look_of(_top(cover, "lower_leg"), "lower_leg", BARE["lower_leg"])},
+		"foot": _merged(cover, "foot"),
 	}
+
+
+## The outermost piece in `cover` on a template ("" = none).
+static func _top(cover: Dictionary, template: String) -> String:
+	var v = cover.get(template, "")
+	if v is Array:
+		return v[0] if not (v as Array).is_empty() else ""
+	return v
+
+
+## A part with several sides (chest, belly, feet): each side from the
+## outermost piece that has a look for it, else bare.
+static func _merged(cover: Dictionary, template: String) -> Dictionary:
+	var v = cover.get(template, [])
+	var ids: Array = v if v is Array else ([v] if v != "" else [])
+	var bare: Dictionary = BARE[template]
+	var out := {}
+	for id in ids:
+		var look: Dictionary = _look_of(id, template, {})
+		for k in look:
+			if not out.has(k):
+				out[k] = look[k]
+		if out.has_all(bare.keys()):
+			break
+	for k in bare:
+		if not out.has(k):
+			out[k] = bare[k]
+	return out
 
 
 ## What a piece looks like on a body part template (`bare` if it has no look there).
@@ -223,15 +270,29 @@ static func _head_tiles(head: String, beard: bool) -> Dictionary:
 
 ## Body part template -> id of the outermost armour piece that covers it
 ## (at least MIN_COVER) and shows there (has a look for it in LOOKS).
-## without_solids: leave out armour that is drawn as its own solids close up.
+## without_solids: leave out armour that is drawn as its own solids close up
+## (on the parts its solids stand for: ArmourModels.hides).
 static func outer_cover(s: Soldier, without_solids := false) -> Dictionary:
 	var out := {}
+	var stack := cover_stack(s, without_solids)
+	for template in stack:
+		out[template] = stack[template][0]
+	return out
+
+
+## Like outer_cover, but every piece that could show on each part, outermost first.
+static func cover_stack(s: Soldier, without_solids := false) -> Dictionary:
+	var out := {}
 	for piece in s.armor:     # outermost first
-		if without_solids and ArmourModels.has_geometry(piece["id"]):
-			continue
-		var covers: Dictionary = ArmorData.ARMOR[piece["id"]]["covers"]
-		var looks: Dictionary = LOOKS.get(piece["id"], {})
+		var id: String = piece["id"]
+		var covers: Dictionary = ArmorData.ARMOR[id]["covers"]
+		var looks: Dictionary = LOOKS.get(id, {})
 		for template in covers:
-			if float(covers[template]) >= MIN_COVER and looks.has(template) and not out.has(template):
-				out[template] = piece["id"]
+			if float(covers[template]) < MIN_COVER or not looks.has(template):
+				continue
+			if without_solids and ArmourModels.hides(id, template):
+				continue
+			if not out.has(template):
+				out[template] = []
+			out[template].append(id)
 	return out

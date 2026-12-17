@@ -108,6 +108,14 @@ var slicer: SliceWorld = null   # set by the scene; dummies use it to topple ove
 var _start_volume := 0.0
 var _topple_at := -1.0
 var _greaves := false        # wears greaves: high boots leave out their shaft (the greave hides it)
+## Hanging cloth's joints (ArmourModels.CLOTH_PARENT): name ->
+## {"node": Node3D, "pos": where it is in its body joint's space, "q": its turn
+## now (skirt, hem), "theta": how far the cloak panel swings back (radians)}.
+var _cloth := {}
+## Bells of skirts and long clothes made so far, per cloth joint: [lowest
+## point, piece]. A bell inside one worn further out that is as long or
+## longer is left out (nobody would see it).
+var _bells := {}
 
 
 ## Builds the fighter for a soldier (gear, colours and build come from him),
@@ -147,7 +155,7 @@ static func warm_up() -> void:
 		return
 	_warm = true
 	var gear := [["great_helm", "breastplate", "vambraces", "gauntlets", "greaves", "boots"],
-			["helm", "leather_bracers"], ["leather_cap"]]
+			["helm", "leather_bracers"], ["leather_cap"], ["cloak", "robe"]]
 	for k in gear.size():
 		for lod in 2:
 			var s := Soldier.new()
@@ -432,9 +440,21 @@ func add_armour(armor_id: String) -> Array[SlicePiece]:
 	if lod >= 2 or not ArmourModels.has_geometry(armor_id):
 		return out
 	var list: Array = ArmourModels.pieces(armor_id, lod)
+	var cloth := ArmourModels.is_cloth(armor_id)
+	var hangs := ArmourModels.hangs_to(armor_id)
+	if hangs < INF:
+		# Inside a skirt, robe or dress worn over it that is at least as
+		# long: none of it shows (ArmourModels.covered_cloth, far away too).
+		for p in pieces:
+			if p.tag == "armor" and p.gear_id != armor_id and ArmourModels.hangs_to(p.gear_id) <= hangs + 0.005:
+				return out
+	if cloth:
+		_straighten_cloth()      # new solids are made in the cloth joints' rest
+	var made_list: Array = []    # piece of list[k] (for link_to)
 	for k in list.size():
 		var e: Dictionary = list[k]
 		var tmpl: String = e["tmpl"]
+		made_list.append(null)
 		if armor_id == "high_boots" and tmpl == "lower_leg" and _greaves:
 			continue          # inside the greave: nobody would see it
 		var sides := ["_r", "_l"] if ArmourModels._paired(tmpl) else [""]
@@ -443,7 +463,34 @@ func add_armour(armor_id: String) -> Array[SlicePiece]:
 			var body := _attached(pid)
 			if body == null:
 				continue
+			var parent: Node3D = joints[PARTS[tmpl]["joint"] + sfx]
+			var shift := Vector3.ZERO
+			if str(e.get("joint", "")) != "":
+				var cj: Dictionary = _cloth_joint(e["joint"], tmpl, e["pivot"])
+				parent = cj["node"]
+				shift = cj["pos"]
+			var cloth_joint := str(e.get("joint", ""))
+			var lowest := INF
+			if cloth_joint in ["skirt", "hem"]:
+				for q in (e["points"] as PackedVector3Array):
+					lowest = minf(lowest, q.y)
+				var outer: Array = _bells.get(cloth_joint, [])
+				if not outer.is_empty() and is_instance_valid(outer[1]) and pieces.has(outer[1]) \
+						and float(outer[0]) <= lowest + 0.005:
+					continue        # inside a longer bell worn over it
+			var link_to := int(e.get("link_to", -1))
+			if link_to >= 0:
+				body = made_list[link_to]
+				if body == null:
+					# The piece it hangs from was left out: tie it to the bell over that.
+					var over: Array = _bells.get("skirt", [])
+					body = over[1] if not over.is_empty() and is_instance_valid(over[1]) else _attached(pid)
+				if body == null:
+					continue
 			var pts := _shape_pts(tmpl, e["points"], sfx)
+			if shift != Vector3.ZERO:
+				for i in pts.size():
+					pts[i] -= shift
 			var tiles: Dictionary
 			var ref = null
 			if e["tiles"] is String:
@@ -452,15 +499,180 @@ func add_armour(armor_id: String) -> Array[SlicePiece]:
 				ref = _helmet_ref(pts, ArmourModels.HELMET_ROWS.get(style, 1.0))
 			else:
 				tiles = _side_tiles(e["tiles"], sfx)
+				if e.has("uv_box"):
+					var box: AABB = e["uv_box"]
+					var b0 := _shape_pt(tmpl, box.position) - shift
+					var b1 := _shape_pt(tmpl, box.end) - shift
+					ref = AABB(b0, b1 - b0)
 			var data := ShapeKit.hull(pts, tiles, ref, {}, "A%d:%s:%d:%s" % [lod, armor_id, k, sfx])
-			ShapeKit.finish(data, "cap_" + str(e["kind"]) if e["kind"] in ["metal", "leather"] else "cap_wood",
+			ShapeKit.finish(data, "cap_" + str(e["kind"]) if e["kind"] in ["metal", "leather", "cloth"] else "cap_wood",
 					e["kind"], false)
-			var piece := _add_piece(data, joints[PARTS[tmpl]["joint"] + sfx], pid, "armor", body_material)
+			var piece := _add_piece(data, parent, pid, "armor", body_material)
 			piece.gear_id = armor_id
 			for at in e["links"]:
-				_link(piece, _shape_pt(tmpl, _mirror_if(at, sfx)), body)
+				_link(piece, _shape_pt(tmpl, _mirror_if(at, sfx)) - shift, body)
+			made_list[k] = piece
 			out.append(piece)
+			if lowest < INF:
+				# The back of its bottom ring (in the cloth joint's space): a
+				# cloak worn over it must swing out past these.
+				var low := INF
+				for q in pts:
+					low = minf(low, q.y)
+				var back: Array = []
+				for q in pts:
+					if q.y < low + 0.01 and q.z > 0.05:
+						back.append(q)
+				_bells[cloth_joint] = [lowest, piece, back]
+	if cloth:
+		_update_cloth(0.0)
 	return out
+
+
+# ============================================================ hanging cloth
+
+## The cloth joint `name` (made the first time it is needed, hanging on
+## ArmourModels.CLOTH_PARENT[name]) at `pivot` of the body part template.
+func _cloth_joint(name: String, tmpl: String, pivot: Vector3) -> Dictionary:
+	if _cloth.has(name):
+		return _cloth[name]
+	var parent_name: String = ArmourModels.CLOTH_PARENT[name]
+	var parent: Node3D
+	var parent_pos := Vector3.ZERO
+	if _cloth.has(parent_name):
+		parent = _cloth[parent_name]["node"]
+		parent_pos = _cloth[parent_name]["pos"]
+	elif ArmourModels.CLOTH_PARENT.has(parent_name):
+		var pj: Dictionary = _cloth_joint(parent_name, tmpl, Vector3.ZERO)
+		parent = pj["node"]
+		parent_pos = pj["pos"]
+	else:
+		parent = joints[parent_name]
+	var node := Node3D.new()
+	node.name = "cloth_" + name
+	parent.add_child(node)
+	var pos := _shape_pt(tmpl, pivot)
+	node.position = pos - parent_pos
+	_cloth[name] = {"node": node, "pos": pos, "q": Quaternion.IDENTITY, "theta": 0.0}
+	return _cloth[name]
+
+
+## Cloth joints back to their rest (new solids are made in it).
+func _straighten_cloth() -> void:
+	for name in _cloth:
+		(_cloth[name]["node"] as Node3D).quaternion = Quaternion.IDENTITY
+
+
+## Where a point of a leg is, in the hips' space: s "l" or "r", at 0 = hip,
+## 1 = knee, 2 = ankle (in between: on the bone).
+func _leg_point(s: String, at: float) -> Vector3:
+	var hip: Node3D = joints["hip_" + s]
+	var knee: Node3D = joints["knee_" + s]
+	var ankle: Node3D = joints["ankle_" + s]
+	var k := hip.transform * knee.position
+	if at <= 1.0:
+		return hip.position.lerp(k, at)
+	var a := hip.transform * (knee.transform * ankle.position)
+	return k.lerp(a, at - 1.0)
+
+
+## The turn that takes straight down to `to` (no turn if `to` is too short),
+## at most `most` radians.
+static func _hang_to(to: Vector3, most: float) -> Quaternion:
+	if to.length() < 1e-4:
+		return Quaternion.IDENTITY
+	var q := Quaternion(Vector3.DOWN, to.normalized())
+	var angle := q.get_angle()
+	if angle > most:
+		q = Quaternion.IDENTITY.slerp(q, most / angle)
+	return q
+
+
+const CLOAK_LEN := 0.7          # the cloak's lower panel, from its joint down (average build)
+const CLOAK_MOST := 1.25        # it never swings back further than this (radians)
+
+## Turns the cloth joints for the pose the body is in now. A skirt's bell
+## turns towards the middle of the knees, a long hem towards the middle of the
+## ankles (both a little behind the legs, like cloth). A cloak's lower panel
+## hangs straight down (it swings back a little when walking, and lies back
+## on the ground behind a sitting soldier), but always stays behind the legs,
+## the seat and the hems: it swings out of their way at once.
+## dt 0: straight to where it should be.
+func _update_cloth(dt: float) -> void:
+	if _cloth.is_empty():
+		return
+	var snap := dt <= 0.0
+	if _cloth.has("skirt"):
+		var c: Dictionary = _cloth["skirt"]
+		var mid := (_leg_point("l", 1.0) + _leg_point("r", 1.0)) * 0.5 - (c["node"] as Node3D).position
+		var q := _hang_to(mid, 0.9)
+		c["q"] = q if snap else (c["q"] as Quaternion).slerp(q, 1.0 - exp(-14.0 * dt))
+		(c["node"] as Node3D).quaternion = c["q"]
+	if _cloth.has("hem") and _cloth.has("skirt"):
+		var c: Dictionary = _cloth["hem"]
+		var skirt_xf: Transform3D = (_cloth["skirt"]["node"] as Node3D).transform
+		var mid := (_leg_point("l", 2.0) + _leg_point("r", 2.0)) * 0.5
+		var local := skirt_xf.affine_inverse() * mid - (c["node"] as Node3D).position
+		var q := _hang_to(local, 0.35)
+		c["q"] = q if snap else (c["q"] as Quaternion).slerp(q, 1.0 - exp(-8.0 * dt))
+		(c["node"] as Node3D).quaternion = c["q"]
+	if _cloth.has("cloak"):
+		var c: Dictionary = _cloth["cloak"]
+		var spine: Node3D = joints["spine"]
+		# Straight down, in the spine's space.
+		var g := _to_root(spine).basis.inverse() * Vector3.DOWN
+		var want := 0.0
+		if -g.y > 0.35:
+			want = atan2(g.z, -g.y)
+			# Sitting on the ground: it lies back on the ground, not in it.
+			var high: float = (_to_root(spine) * (c["pos"] as Vector3)).y
+			var length := CLOAK_LEN * _height
+			if high < length:
+				want += acos(clampf(high / length, 0.0, 1.0))
+			want = clampf(want, -0.15, CLOAK_MOST)
+		want += 0.25 * clampf(walk_speed / 1.5, 0.0, 1.0)
+		var theta: float = want if snap else lerpf(float(c["theta"]), want, 1.0 - exp(-5.0 * dt))
+		theta = clampf(maxf(theta, _cloak_needs(c["pos"])), -0.15, CLOAK_MOST)
+		c["theta"] = theta
+		(c["node"] as Node3D).quaternion = Quaternion(Vector3.RIGHT, -theta)
+
+
+## How far back (radians) the cloak's lower panel must swing so that the
+## legs and the seat stay in front of it. hinge: its joint, in the spine's space.
+func _cloak_needs(hinge: Vector3) -> float:
+	var to_spine: Transform3D = (joints["spine"] as Node3D).transform.affine_inverse()
+	var length := CLOAK_LEN * _height + 0.08
+	var need := -INF
+	var probes: Array = []
+	# Lying on the face the shins stand up from the knees: the cloak lies on
+	# the seat and thighs and they go through it (held up by the shins it
+	# looked like a board on legs).
+	var along := [0.5, 1.0] if is_lying() else [0.5, 1.0, 1.5, 2.0]
+	for s in ["l", "r"]:
+		for at in along:
+			probes.append([_leg_point(s, at), 0.075 * _k("legs")])
+	for x in [-0.1, 0.1]:
+		probes.append([Vector3(x * _k("waist"), -0.04 * _height, 0.0), 0.11 * _k("waist")])
+	# The back of the hem of a skirt, robe or dress worn under it.
+	var spine_from_root := _to_root(joints["spine"]).affine_inverse()
+	var hips_from_spine: Transform3D = (joints["spine"] as Node3D).transform
+	for name in _bells:
+		var bell: Array = _bells[name]
+		if bell.size() < 3 or not is_instance_valid(bell[1]) or not pieces.has(bell[1]):
+			continue
+		var xf: Transform3D = hips_from_spine * spine_from_root * _to_root(_cloth[name]["node"])
+		for q in bell[2]:
+			probes.append([xf * (q as Vector3), 0.02])
+	for pr in probes:
+		var rel: Vector3 = to_spine * (pr[0] as Vector3) - hinge
+		if rel.y > -0.02 or absf(rel.x) > 0.45:
+			continue
+		var r := Vector2(rel.y, rel.z).length()
+		if r > length:
+			continue
+		var alpha := fposmod(atan2(rel.z, rel.y), TAU)
+		need = maxf(need, PI + asin(minf(float(pr[1]) / r, 1.0)) - alpha)
+	return need
 
 
 ## LOD2: one tapered box per body part (the old Step 2 body, 192 triangles).
@@ -1456,6 +1668,7 @@ func _apply(dt: float) -> void:
 		node.quaternion = _cur[j]
 	joints["hips"].position = rest["hips"] + _cur_pos["hips_pos"]
 	joints["body"].position = rest["body"] + _cur_pos["body_pos"]
+	_update_cloth(dt)
 	if dt > 0.0:
 		for p in pieces:
 			var now := p.global_position

@@ -12,7 +12,8 @@ extends RefCounted
 ##                  socks), 1 trousers and hood, 2 tunic, gloves, turban,
 ##                  3 vest and coat, 4 padding (gambeson, leggings, chausses),
 ##                  5 armour (jerkin, mail, cap, bracers), 6 footwear,
-##                  7 plates and helmets
+##                  7 plates and helmets, 8 cover (cloak, cape: over
+##                  everything). Skirts are 2.5: over the tunic, under a coat.
 ##   cut, pierce    how much cutting / piercing force the piece stops
 ##   blunt_absorb   share of blunt force it soaks up (0.3 = 30 %)
 ##   covers         body part -> chance (0 to 1) that the piece is in the way.
@@ -178,6 +179,51 @@ const ARMOR := {
 		"name": "turban", "metal": false, "material": "cloth", "layer": 2,
 		"cut": 3.0, "pierce": 2.0, "blunt_absorb": 0.15, "dodge_penalty": 0.0,
 		"covers": {"head": 0.65},
+	},
+
+	# ---- loose, hanging cloth (the clothing chart's cloaks, capes, robes,
+	# dresses, togas and skirts). Close up they are solids of their own that
+	# swing with the body (ArmourModels, FighterModel._update_cloth).
+	"cloak": {
+		"name": "wool cloak", "metal": false, "material": "cloth", "layer": 8,
+		"cut": 2.5, "pierce": 2.0, "blunt_absorb": 0.1, "dodge_penalty": 0.01,
+		"covers": {"upper_body": 0.6, "lower_body": 0.55, "upper_arm": 0.5, "lower_arm": 0.3, "upper_leg": 0.35},
+	},
+	"cape": {
+		"name": "cape", "metal": false, "material": "cloth", "layer": 8,
+		"cut": 2.0, "pierce": 1.5, "blunt_absorb": 0.08, "dodge_penalty": 0.0,
+		"covers": {"upper_body": 0.5, "upper_arm": 0.3},
+	},
+	"robe": {
+		"name": "wool robe", "metal": false, "material": "cloth", "layer": 3,
+		"cut": 2.5, "pierce": 2.0, "blunt_absorb": 0.1, "dodge_penalty": 0.015,
+		"covers": {"upper_body": 0.95, "lower_body": 0.95, "upper_arm": 0.9, "lower_arm": 0.85,
+				"upper_leg": 0.9, "lower_leg": 0.75},
+	},
+	"dress": {
+		"name": "dress", "metal": false, "material": "cloth", "layer": 2,
+		"cut": 1.5, "pierce": 1.0, "blunt_absorb": 0.04, "dodge_penalty": 0.01,
+		"covers": {"upper_body": 0.95, "lower_body": 0.95, "upper_arm": 0.8, "upper_leg": 0.9, "lower_leg": 0.75},
+	},
+	"toga": {
+		"name": "toga", "metal": false, "material": "cloth", "layer": 3,
+		"cut": 2.0, "pierce": 1.5, "blunt_absorb": 0.08, "dodge_penalty": 0.01,
+		"covers": {"upper_body": 0.9, "lower_body": 0.95, "upper_arm": 0.6, "upper_leg": 0.8},
+	},
+	"short_skirt": {
+		"name": "short skirt", "metal": false, "material": "cloth", "layer": 2.5,
+		"cut": 1.5, "pierce": 1.0, "blunt_absorb": 0.03, "dodge_penalty": 0.0,
+		"covers": {"lower_body": 0.95, "upper_leg": 0.5},
+	},
+	"skirt": {
+		"name": "skirt", "metal": false, "material": "cloth", "layer": 2.5,
+		"cut": 1.5, "pierce": 1.0, "blunt_absorb": 0.03, "dodge_penalty": 0.0,
+		"covers": {"lower_body": 0.95, "upper_leg": 0.9, "lower_leg": 0.2},
+	},
+	"long_skirt": {
+		"name": "long skirt", "metal": false, "material": "cloth", "layer": 2.5,
+		"cut": 1.5, "pierce": 1.0, "blunt_absorb": 0.03, "dodge_penalty": 0.005,
+		"covers": {"lower_body": 0.95, "upper_leg": 0.9, "lower_leg": 0.8},
 	},
 }
 

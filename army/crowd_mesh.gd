@@ -33,6 +33,7 @@ const GROUP_ARM_R := 1
 const GROUP_ARM_L := 2
 const GROUP_LEG_R := 3
 const GROUP_LEG_L := 4
+const GROUP_CLOAK := 5              # a cloak's lower panel (turns on its own joint)
 
 static var _cache := {}
 static var _part_ids: Array = []
@@ -123,8 +124,10 @@ static func family(f: int, lod := 2) -> Dictionary:
 				continue
 			var made := fm.add_armour(aid)
 			var mb := MeshBuilder.new()
+			var cloak: Node3D = fm._cloth["cloak"]["node"] if fm._cloth.has("cloak") else null
 			for p in made:
-				mb.add(p.data, fm._to_root(p), part_bit(p.part_id), groups[p.part_id])
+				var g: int = GROUP_CLOAK if cloak != null and p.get_parent() == cloak else groups[p.part_id]
+				mb.add(p.data, fm._to_root(p), part_bit(p.part_id), g)
 				p.unlink_all()
 				fm.remove_piece(p)
 				p.free()
@@ -155,6 +158,8 @@ static func family(f: int, lod := 2) -> Dictionary:
 		"leg_r": fm._to_root(fm.joints["hip_r"]).origin,
 		"leg_l": fm._to_root(fm.joints["hip_l"]).origin,
 		"weapon_tip": grip.origin,
+		# Where a cloak's lower panel hangs from (LOD1 only; a guess elsewhere).
+		"cloak": fm._to_root(fm._cloth["cloak"]["node"]).origin if fm._cloth.has("cloak") else Vector3(0, 1.1, 0.13),
 	}
 	var out := {"body": body.commit(), "weapons": weapons, "shields": shields, "armour": armour,
 			"pivots": pivots, "debris": debris}

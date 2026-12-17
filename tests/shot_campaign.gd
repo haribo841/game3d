@@ -36,6 +36,8 @@ func _run() -> void:
 	await shot("menu")
 	menu.queue_free()
 	await frames(2)
+	Company.saving = false
+	Company.current = Company.fresh(level)
 	c = load("res://scenes/campaign.tscn").instantiate()
 	c.save_enabled = false
 	root.add_child(c)
@@ -45,7 +47,6 @@ func _run() -> void:
 	c._fill_levels()
 	await frames(30)
 	await shot("campaign_levels")
-	c.saved_plans = {}
 	c.start_plan(level)
 	await frames(30)
 	await shot("campaign_plan_empty")

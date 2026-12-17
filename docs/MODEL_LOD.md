@@ -14,7 +14,7 @@ all. It is built in stages:
    `docs/INJURIES_3D.md`.
 3. Textures: the 1024x512 atlas with its mask, and the 256x256 atlas of cut
    faces and marks: done, see `docs/TEXTURES.md`.
-4. Profiling the 1500 v 1500 battle.
+4. Profiling the 1500 v 1500 battle: done, see `docs/PROFILING.md`.
 
 ## The numbers
 
@@ -58,6 +58,15 @@ clothes on 15 December 2026, `docs/CLOTHING.md`). Padding, leather jerkins,
 mail, coifs, mail leggings and all clothes are textures at every level. The
 most armour, 272 / 144 (also with high boots: under greaves they leave out
 the shaft, which the greave hides, in the crowd too).
+
+**Hanging cloth** (16 December 2026, `docs/CLOTHING.md`, second batch) is
+solids too, on cloth joints that swing: cape 48/32, cloak 68/44, short
+skirt, skirt and toga 28/20, long skirt, robe and dress 56/40. Cloth comes on
+top of the most armour: the heaviest soldier possible (full plate, a cloak,
+a short skirt over a dress) is **1,116 / 616** at LOD0 / LOD1 (LOD2 and LOD3
+unchanged, 244 / 100). Dominika decided on 16 December that cloth may go
+over the spec's 964 / 512: the limit with hanging cloth is 1,116 / 616, and
+cloth always has its solids.
 
 **The test loadouts** (whole soldier):
 

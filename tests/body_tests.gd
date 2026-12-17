@@ -1,6 +1,7 @@
 extends SceneTree
-## Checks for the body model (stage 1 of the full character model): the human
-## body plan, a person's own body, and what they can do with it.
+## Checks for the body model (stages 1 and 2 of the full character model):
+## the human body plan, a person's own body, what they can do with it, and how
+## injuries go on over time (healing, infection, worsening, what stays).
 ##   godot --headless --path . --script res://tests/body_tests.gd
 ## Add "-- report" to also print every function and activity of a few bodies.
 
@@ -34,12 +35,16 @@ func _run() -> void:
 	_test_save()
 	_test_soldier_bridge()
 	_test_readiness()
+	_test_course()
+	_test_after_fight()
+	_test_mass_to_observed()
 	if ResourceLoader.exists("res://scenes/character_sheet.tscn"):
 		await _test_sheet()
+		await _test_sheet_time()
 	if OS.get_cmdline_user_args().has("report"):
 		_report()
 	print("body tests took %d ms, %d checks" % [Time.get_ticks_msec() - t0, checks])
-	if checks < 100:
+	if checks < 150:
 		failures += 1
 		print("  FAIL  only %d checks ran (a script error stopped the rest)" % checks)
 	print("FAILURES: %d" % failures)
@@ -438,6 +443,388 @@ func _test_sheet() -> void:
 	check(sheet2.people.size() == 2 and sheet2.person.name == "Duelric", "the sheet shows the fighters it was given")
 	check(sheet2.person.is_missing("right_hand"), "...with their wounds")
 	sheet2.queue_free()
+	BodyProfile.to_show = []
+	await process_frame
+
+
+# ================================================================ stage 2: the course of injuries
+
+## A plain 30-year-old for the stage 2 checks (no old injuries).
+func _person(seed_number := 1) -> BodyProfile:
+	var b := BodyProfile.new()
+	b.seed_value = seed_number
+	b.name = "Test %d" % seed_number
+	return b
+
+
+func _record_of(b: BodyProfile, pid: String, t: String) -> Dictionary:
+	for e in b.history:
+		for inj in e["injuries"]:
+			if inj["part"] == pid and inj["tissue"] == t:
+				return inj
+	return {}
+
+
+func _test_course() -> void:
+	print("Injuries over time: one accident, several tissues")
+	var b := _person()
+	b.care = "basic"
+	var ev := Healing.accident(b, "open_fracture", "right")
+	var e := b.event(ev)
+	check(e["injuries"].size() == 4, "an open fracture hurts four tissues of the forearm in one event")
+	var fields := true
+	for inj in e["injuries"]:
+		for k in ["part", "tissue", "kind", "severity", "side", "precision", "status"]:
+			if not inj.has(k):
+				fields = false
+	check(fields and e.has("day") and e["cause"].contains("forearm"),
+			"...each written with the day, cause, side, part, tissue, kind and severity")
+	var grip0 := _value(b, "grip_power:right")
+	Healing.advance(b, 1.0 / 24.0)
+	check(b.blood < 0.99 and b.bleeding == 0.0, "the wound bled until it was bandaged (blood %d%%)" % roundi(100 * b.blood))
+	Healing.advance(b, 23.0 / 24.0)
+	var grip1 := _value(b, "grip_power:right")
+	check(grip1 < grip0, "a day later the swollen forearm grips worse than right after (%d%% -> %d%%)" % [
+			roundi(100 * grip0), roundi(100 * grip1)])
+	Healing.advance(b, 20.0, false)
+	check(_record_of(b, "right_forearm", "skin")["status"] == "healed", "after three weeks the skin has closed...")
+	check(_record_of(b, "right_forearm", "bone")["status"] == "healing", "...but the bone still mends")
+	var scarred := false
+	for sc in b.scars:
+		if sc["part"] == "right_forearm":
+			scarred = true
+	check(scarred, "the deep skin wound left a scar")
+	var grip21 := _value(b, "grip_power:right")
+	Healing.advance(b, 70.0, false)
+	var bone := _record_of(b, "right_forearm", "bone")
+	check(bone["status"] == "healed" and _value(b, "grip_power:right") > grip21,
+			"after three months the splinted bone has healed and the grip is back (%d%%)" % roundi(100 * _value(b, "grip_power:right")))
+	check(not bone.get("course", []).is_empty(), "the course of the injury is written in its record")
+	# The same accident without care: the bone heals badly, for good.
+	var n := _person()
+	Healing.accident(n, "open_fracture", "right")
+	Healing.advance(n, 200.0, false)
+	var nb := _record_of(n, "right_forearm", "bone")
+	check(nb["status"] == "lasting" and nb.get("outcome", "") == "badly set",
+			"without care the bone heals badly set, and it stays in the history")
+	check(_value(n, "grip_power:right") < _value(b, "grip_power:right") - 0.03,
+			"...so that hand stays weaker than with care (%d%% vs %d%%)" % [roundi(100 * _value(n, "grip_power:right")),
+			roundi(100 * _value(b, "grip_power:right"))])
+	# Rest heals faster than hard work.
+	var rest := _person()
+	var hard := _person()
+	hard.activity = "hard"
+	for p in [rest, hard]:
+		p.care = "basic"
+		Healing.accident(p, "open_fracture", "right")
+		Healing.advance(p, 30.0, false)
+	check(rest.condition("right_forearm", "bone") > hard.condition("right_forearm", "bone") + 0.1,
+			"in bed the bone mends faster than with hard work")
+	# Infections: rarer with care, a healer fights them.
+	var infected := [0, 0, 0]
+	var dead := [0, 0, 0]
+	for care in 3:
+		for i in 80:
+			var p := _person(1000 + i)
+			p.care = HealingData.CARE[care]
+			Healing.accident(p, "open_fracture", "right")
+			Healing.advance(p, 30.0)
+			if _record_of(p, "right_forearm", "skin").get("course", []).any(
+					func(c: Array) -> bool: return str(c[1]) == "got infected"):
+				infected[care] += 1
+			if not p.alive:
+				dead[care] += 1
+	print("    80 open fractures, 30 days: infected %s, dead %s (no care, basic care, healer)" % [str(infected), str(dead)])
+	check(infected[0] > infected[1] and infected[1] >= infected[2], "open wounds get infected less with care")
+	check(dead[0] > dead[2], "...and an infection kills less often with a healer")
+	var guts := [0, 0, 0]
+	for care in 3:
+		for i in 60:
+			var p := _person(2000 + i)
+			p.care = HealingData.CARE[care]
+			Healing.accident(p, "belly_stab")
+			Healing.advance(p, 30.0)
+			if not p.alive:
+				guts[care] += 1
+	print("    60 belly stabs, 30 days: dead %s (no care, basic care, healer)" % str(guts))
+	check(guts[0] > 20 and guts[2] < guts[0] / 2 and guts[2] > 0, "a pierced gut was often deadly; a healer saves many, not all")
+	# Getting worse for a while: crushing, frostbite.
+	var c := _person()
+	Healing.accident(c, "crushed_hand", "right")
+	var m0 := c.condition("right_hand", "muscle")
+	Healing.advance(c, 2.0, false)
+	check(c.condition("right_hand", "muscle") < m0 - 0.05, "a crushed hand gets worse for two days")
+	var f := _person()
+	Healing.accident(f, "frostbite", "left")
+	var s0 := f.condition("left_toe_5", "skin")
+	Healing.advance(f, 3.0, false)
+	check(f.condition("left_toe_5", "skin") < s0, "frostbite gets worse for days")
+	# Strain from overuse: worse with work, better with rest.
+	var w := _person()
+	w.activity = "normal"
+	Healing.accident(w, "sore_wrist")
+	var t0 := w.condition("right_wrist", "tendon")
+	Healing.advance(w, 20.0, false)
+	var t1 := w.condition("right_wrist", "tendon")
+	w.activity = "rest"
+	Healing.advance(w, 60.0, false)
+	check(t1 < t0 and w.condition("right_wrist", "tendon") > t1 + 0.1,
+			"a sore wrist gets worse with daily work and better with rest (%d%% -> %d%% -> %d%%)" % [
+			roundi(100 * t0), roundi(100 * t1), roundi(100 * w.condition("right_wrist", "tendon"))])
+	# What stays for good.
+	var d := _person()
+	Healing.accident(d, "dislocated_shoulder", "left")
+	Healing.advance(d, 400.0, false)
+	var lig := _record_of(d, "left_shoulder", "ligament")
+	check(lig["status"] == "lasting" and lig.get("outcome", "") == "loose" and d.chronic_pain > 1.0,
+			"a dislocated shoulder left without care stays loose and aches for good (pain %d)" % roundi(d.chronic_pain))
+	check(d.healing.is_empty() and d.pain >= d.chronic_pain - 0.01, "...once healed nothing is left healing, only the old pain")
+	# An old badly set bone broken again heals back only as far as it was.
+	var o := _person()
+	var old_ev := o.begin_event("an old break", "years ago")
+	o.injure("right_forearm", "bone", 0.85, "badly set fracture", old_ev)
+	o._heal_event(old_ev)
+	o.care = "healer"
+	Healing.accident(o, "open_fracture", "right")
+	Healing.advance(o, 300.0, false)
+	var ob := o.condition("right_forearm", "bone")
+	check(ob <= 0.851 and ob > 0.75 and not o.history.any(func(ev: Dictionary) -> bool: return str(ev["cause"]).contains("big fight")),
+			"an old badly set bone broken again heals back to how it was, not better (%d%%)" % roundi(100 * ob))
+	# A lost finger: the stump heals, the finger stays lost.
+	var l := _person()
+	l.lose_part("left_finger_ring", l.begin_event("a test", "now"), "tissue", "cut off")
+	Healing.advance(l, 1.0)
+	check(l.healing.has("left_hand|skin"), "a cut-off finger leaves an open stump on the hand")
+	Healing.advance(l, 40.0, false)
+	check(not l.healing.has("left_hand|skin") and l.is_missing("left_finger_ring"),
+			"...which heals, while the finger stays lost")
+	# The same body, the same dice; saving keeps the course.
+	var x := _person(7)
+	var y := _person(7)
+	for p in [x, y]:
+		Healing.accident(p, "belly_stab")
+		Healing.advance(p, 3.0)
+	var z := BodyProfile.from_dict(x.to_dict())
+	for p in [x, y, z]:
+		Healing.advance(p, 20.0)
+	check(x.to_dict() == y.to_dict(), "the same body and time give the same course")
+	check(JSON.stringify(z.to_dict()) == JSON.stringify(x.to_dict()), "a saved body heals on exactly as before")
+	# The forecast looks ahead without changing anything.
+	var g := _person()
+	g.care = "basic"
+	Healing.accident(g, "open_fracture", "right")
+	var ahead := Healing.forecast(g, [7, 30, 90])
+	var gp := func(r: Dictionary) -> float: return float(r["functions"]["grip_power:right"]["value"])
+	check(g.day == 0.0 and g.healing.is_empty(), "the forecast works on a copy")
+	check(gp.call(ahead[2]["result"]) > gp.call(ahead[1]["result"]) and gp.call(ahead[1]["result"]) > gp.call(ahead[0]["result"]),
+			"...and shows the grip coming back over weeks")
+
+
+func _test_after_fight() -> void:
+	print("After a fight: bleeding, swelling, worse before better")
+	# A cut-off hand bleeds until someone stops it.
+	for care in ["none", "basic"]:
+		var s := Soldier.new()
+		s.name = "Bleeder"
+		s.body.lose_part("right_hand", s.body_event("a test"))
+		s.artery_bleed = CombatResolver.STUMP_BLEED
+		var b := BodyProfile.from_soldier(s)
+		b.care = care
+		Healing.advance(b, 1.0)
+		if care == "none":
+			check(not b.alive and b.cause_of_death.contains("bled"), "a cut-off hand without care: they bleed to death after the fight")
+		else:
+			check(b.alive and b.blood > 0.6, "...with basic care the stump is tied off and they live (blood %d%%)" % roundi(100 * b.blood))
+	var s2 := Soldier.new()
+	s2.body.lose_part("left_finger_little", s2.body_event("a test"))
+	s2.artery_bleed = CombatResolver.SMALL_STUMP_BLEED
+	var b2 := BodyProfile.from_soldier(s2)
+	Healing.advance(b2, 1.0)
+	check(b2.alive and b2.blood > 0.85, "a lost finger stops bleeding by itself (blood %d%%)" % roundi(100 * b2.blood))
+	# Real duels: wounded survivors bleed on after the fight, swell overnight,
+	# then heal. The same 80 duels without care and with basic care.
+	var rng := RandomNumberGenerator.new()
+	var keys := UnitTypes.TYPES.keys()
+	var cards := 0
+	var died := {"none": 0, "basic": 0}
+	var worse := 0
+	var better := 0
+	var no_worse := 0
+	var alive := 0
+	for care in ["none", "basic"]:
+		rng.seed = 11
+		for i in 80:
+			var x: Array[Soldier] = [UnitFactory.make(keys[i % keys.size()], 0, rng)]
+			var y: Array[Soldier] = [UnitFactory.make(keys[(i * 5 + 2) % keys.size()], 1, rng)]
+			var battle := Battle.new(x, y, 3100 + i)
+			battle.run()
+			for sol in [x[0], y[0]]:
+				if not sol.alive or sol.body.tissue.is_empty():
+					continue
+				var b := BodyProfile.from_soldier(sol)
+				b.care = care
+				if care == "basic":
+					cards += 1
+				var r0 := BodyFunctions.evaluate(b)
+				var before := _body_sum(b)
+				Healing.advance(b, 1.0, false)
+				if not b.alive:
+					died[care] += 1
+					continue
+				if care == "none":
+					continue
+				alive += 1
+				var r1 := BodyFunctions.evaluate(b)
+				for fid in r0["functions"]:
+					if float(r1["functions"][fid]["value"]) < float(r0["functions"][fid]["value"]) - 0.01:
+						worse += 1
+						break
+				Healing.advance(b, 120.0, false)
+				if b.alive and _body_sum(b) > before:
+					better += 1
+				if b.alive and _body_sum(b) >= before - 0.001:
+					no_worse += 1
+			battle.release()
+	print("    80 duels: %d wounded survivors; bled to death after the fight: %d without care, %d with basic care" % [
+			cards, died["none"], died["basic"]])
+	print("    with care: %d of %d worse the day after, %d better after four months" % [worse, alive, better])
+	check(cards >= 20, "duels leave wounded survivors")
+	check(died["none"] > 2 * died["basic"], "without care many more bleed to death after the fight")
+	check(worse * 10 >= alive * 6, "most are worse the morning after (swelling)")
+	check(no_worse == alive and better * 10 >= alive * 9,
+			"after four months of care nobody is worse and nearly all are better (the rest only lost parts)")
+
+
+## How whole the body is: the sum of its tissue conditions (1 per tissue).
+func _body_sum(b: BodyProfile) -> float:
+	var total := 0.0
+	for pid in b.tissue:
+		for t in b.tissue[pid]:
+			total += float(b.tissue[pid][t]) - 1.0
+	return total
+
+
+func _test_mass_to_observed() -> void:
+	print("From the big battle to the camera: limits stay")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var red: Array[Soldier] = []
+	var blue: Array[Soldier] = []
+	for i in 40:
+		red.append(UnitFactory.make("swordsman", 0, rng))
+		blue.append(UnitFactory.make("axeman", 1, rng))
+	var fight := Battle.new(red, blue, 515)
+	fight.focus_mode = "none"
+	for i in 40:
+		fight.step()
+	var hurt: Array[Soldier] = []
+	var caps_before := []
+	var skill_before := []
+	var tissue_before := []
+	for sol in red + blue:
+		if sol.alive and not sol.body.tissue.is_empty():
+			hurt.append(sol)
+			caps_before.append(sol.caps().duplicate(true))
+			skill_before.append(sol.effective_skill(sol.weapon_skill()))
+			tissue_before.append(sol.body.tissue.duplicate(true))
+	check(hurt.size() >= 5 and red[0].body.history.is_empty(), "a big battle (80 soldiers) wounds many and writes no history (%d hurt)" % hurt.size())
+	# The camera comes: from now on every blow is rolled in detail.
+	fight.focus_mode = "all"
+	var same := true
+	for i in hurt.size():
+		if hurt[i].caps() != caps_before[i] or not is_equal_approx(hurt[i].effective_skill(hurt[i].weapon_skill()), skill_before[i]):
+			same = false
+	check(same, "under the camera every wounded soldier can do exactly what they could before")
+	for i in 30:
+		fight.step()
+	var kept := true
+	for i in hurt.size():
+		var now: Dictionary = hurt[i].body.tissue
+		for pid in tissue_before[i]:
+			for t in tissue_before[i][pid]:
+				if float(now.get(pid, {}).get(t, 1.0)) > float(tissue_before[i][pid][t]) + 0.0001:
+					kept = false
+	check(kept, "the detailed blows add to the old wounds; none is undone")
+	# The same with a field battle: soldiers walk into the camera's zone.
+	var fr: Array[Soldier] = []
+	var fb: Array[Soldier] = []
+	for i in 60:
+		fr.append(UnitFactory.make("spearman", 0, rng))
+		fb.append(UnitFactory.make("axeman", 1, rng))
+	var field := FieldBattle.new(fr, fb, 616)
+	var steps := 0
+	var wounded := -1
+	while steps < 2000 and field.step():
+		steps += 1
+		for i in field.soldiers.size():
+			var sol: Soldier = field.soldiers[i]
+			if sol.alive and sol.conscious and sol.body.tissue.size() >= 2:
+				wounded = i
+				break
+		if wounded >= 0:
+			break
+	check(wounded >= 0, "in a field battle someone gets wounded off camera")
+	if wounded >= 0:
+		var sol: Soldier = field.soldiers[wounded]
+		var caps: Dictionary = sol.caps().duplicate(true)
+		var parts: Dictionary = sol.body.tissue.duplicate(true)
+		field.set_focus(wounded, true)
+		check(sol.caps() == caps and sol.body.tissue == parts, "walking into the camera's zone changes nothing on the body")
+		# The health card of an off-camera wound: only the body area is known.
+		var card := BodyProfile.from_soldier(sol)
+		card.care = "basic"
+		var fn_before := BodyFunctions.evaluate(card)
+		Healing.advance(card, 0.25)
+		var ev: Dictionary = card.history.back() if not card.history.is_empty() else {}
+		check(not ev.is_empty() and ev["cause"].contains("big fight") and ev["injuries"].all(
+				func(inj: Dictionary) -> bool: return inj["precision"] == "region"),
+				"its health card writes those wounds down as 'only the body area is known'")
+		Healing.advance(card, 120.0, false)
+		var fn_after := BodyFunctions.evaluate(card)
+		var lower := 0
+		for fid in fn_before["functions"]:
+			if float(fn_after["functions"][fid]["value"]) < float(fn_before["functions"][fid]["value"]) - 0.01:
+				lower += 1
+		check(card.alive and lower == 0 and _body_sum(card) > _body_sum(BodyProfile.from_soldier(sol)),
+				"...and they heal like any other wound")
+	field.release()
+	fight.release()
+
+
+func _test_sheet_time() -> void:
+	print("Character sheet: time, care and accidents")
+	BodyProfile.to_show = [BodyProfile.random(77)]
+	var sheet = load("res://scenes/character_sheet.tscn").instantiate()
+	root.add_child(sheet)
+	await process_frame
+	sheet.person.dominant = "right"
+	sheet.select_part("right_forearm")
+	sheet.happen("open_fracture")
+	check(sheet.person.condition("right_forearm", "bone") < 0.2, "Happen puts the accident on the picked side")
+	sheet._show_forecast()
+	check(sheet.forecast_label.visible and sheet.forecast_label.get_parsed_text().contains("1 year"),
+			"the sheet shows a recovery forecast")
+	check(sheet.warn_label.get_parsed_text().contains("Bleeding"), "...and warns that the wound bleeds")
+	sheet.set_care(1)
+	check(sheet.person.care == "basic", "care can be picked")
+	sheet.pass_time(7.0)
+	check(sheet.person.day == 7.0 and sheet.day_label.text == "Day 7", "+1 week moves the day on")
+	check(sheet.tissue_states["bone"].visible and sheet.tissue_states["bone"].text.contains("mends"),
+			"the part panel says how the bone is mending")
+	check(sheet.log_label.get_parsed_text() != "", "the sheet tells what happened in that time")
+	sheet.show_tab(4)
+	check(sheet.history_label.get_parsed_text().contains("healed (scarred)") or sheet.history_label.get_parsed_text().contains("healing"),
+			"the History tab follows the injury's course")
+	sheet.show_tab(1)
+	sheet.select_part("left_hand")
+	sheet.set_care(0)
+	sheet.cut_selected()
+	check(sheet.warn_label.get_parsed_text().contains("only stops with care"), "a cut-off hand bleeds, and the sheet says so")
+	sheet.pass_time(0.25)
+	check(not sheet.person.alive and sheet.time_buttons[0].disabled, "left alone they bleed to death; time stops for them")
+	sheet.reset_body()
+	check(sheet.person.alive and sheet.person.day == 0.0, "Reset body brings them back")
+	sheet.queue_free()
 	BodyProfile.to_show = []
 	await process_frame
 

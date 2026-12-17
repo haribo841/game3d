@@ -1,0 +1,94 @@
+Made by tests/profile_battle.gd on the build machine WITHOUT a window (nothing is drawn):
+the processor's side of the game alone. GPU, drawing, draw calls and triangles are 0 here.
+
+GAME3D PROFILE: 1500 v 1500 battle (mixed armies A and B), seed 1500
+2026-12-16 00:01:24, Godot 4.7.2-stable (official), Linux
+CPU: Intel(R) Xeon(R) Processor @ 2.30GHz (4 threads)   GPU:  ()
+Window (64.0, 64.0), 3D view (32, 32) (pixel size 2), vsync off during the run
+Profiled 113 s of battle in 113 s, 15772 frames, median 145 fps
+
+1. EVERY FRAME (15772 frames)
+  (milliseconds)                      p50    p95    p99    max
+  whole frame                        6.90   7.52  25.29  51.78
+  processor work (all of the above)   0.49   5.78  23.91  34.97
+  combat rules                       0.00   3.40   5.18   9.42
+  acting out events                  0.01   0.19   1.69   7.18
+  mesh rebuilds: cutting             0.00   0.00   0.01   5.34
+  mesh rebuilds: close-up models     0.00   0.00  21.99  30.10
+  moving models + crowd data         0.20   0.90   1.30  15.56
+  debris physics                     0.00   0.40   0.55   7.22
+  CPU side of drawing                0.00   0.00   0.00   0.00
+  GPU (drawing)                      0.00   0.00   0.00   0.00
+
+2. EACH PART OF THE RUN (milliseconds; LOD0 to k-tris: most at once)
+                                       frames  fps   work   work  rules  rebld   phys    gpu  LOD0  debr  draws k-tris
+                                                      p95    p99    p95    p99    p95    p95
+  1 armies marching, seen from above     2437  145    5.0   13.6    3.2   11.9    0.0    0.0     0     0      0      0
+  2 melee up close (16 full models)      2761  145    8.6   23.6    3.7   20.7    0.1    0.0    11     1      0      0
+  3 limbs lost all at once (4 bursts)    3557  145    8.2   25.5    3.4   22.8    0.5    0.0    16    16      0      0
+  4 melee from the middle distance       2167  145    3.3   12.3    3.1   12.2    0.1    0.0    16     5      0      0
+  5 the whole field from high up         1450  145    3.2    5.6    3.1    2.8    0.1    0.0     0     0      0      0
+  6 melee up close again                 3399  145    4.7   25.5    3.0   24.4    0.0    0.0    16     0      0      0
+
+3. FRAMES WITH INJURIES (28 of 15772): a limb or gear came off a close-up soldier, or the cutting queue worked
+  (milliseconds)                      p50    p95    p99    max
+  whole frame                        9.30  33.72  35.99  35.99
+  processor work (all of the above)   8.69  19.16  31.91  31.91
+  combat rules                       3.34   7.41   8.50   8.50
+  acting out events                  0.01   6.52   7.18   7.18
+  mesh rebuilds: cutting             2.66   4.75   5.34   5.34
+  mesh rebuilds: close-up models     0.00   0.00  21.07  21.07
+  moving models + crowd data         1.08   1.46   1.92   1.92
+  debris physics                     0.34   1.57   4.73   4.73
+  CPU side of drawing                0.00   0.00   0.00   0.00
+  GPU (drawing)                      0.00   0.00   0.00   0.00
+  ...and the close-up frames WITHOUT injuries, to compare:
+  (milliseconds)                      p50    p95    p99    max
+  whole frame                        6.90   7.43  25.90  51.78
+  processor work (all of the above)   0.52   6.92  24.62  31.04
+  combat rules                       0.00   3.55   4.45   8.51
+  acting out events                  0.01   0.38   2.20   5.53
+  mesh rebuilds: cutting             0.00   0.00   0.00   0.04
+  mesh rebuilds: close-up models     0.00   0.00  23.44  30.10
+  moving models + crowd data         0.31   0.77   1.28  15.56
+  debris physics                     0.00   0.05   0.18   1.34
+  CPU side of drawing                0.00   0.00   0.00   0.00
+  GPU (drawing)                      0.00   0.00   0.00   0.00
+
+4. CUTTING (the spec's rules from stage 2)
+  limbs: 27 cut live, 31 came off at the joint { "no room": 31 }; gear: 0 cut, 0 fell whole
+  (milliseconds)                      p50    p95    p99    max
+  one live cut (limb + its armour)   1.25   1.68   1.69   1.69   (27 cuts)
+  ...per solid rebuilt               1.25   1.68   1.69   1.69
+  the queue's work in those frames   2.66   4.75   5.34   5.34   (28 frames)
+    cutting: planning                0.00   0.55   0.55   0.55
+    cutting: live cuts               0.00   4.18   4.74   4.74
+    cutting: ready-made variants     0.88   3.37   3.60   3.60
+  frames where the queue went over its budget by more than 1 ms: 6
+
+5. THE BURSTS: every close-up soldier loses a limb at the same moment (and 100 in the crowd)
+  limits            limbs  live  variant  gone  frames  crowd worst frame  worst cuts frame p95  debris
+  2 / 2.0 ms           14     6        8     0       7    100        30.0        3.79       9.2      14
+  1 / 1.0 ms           14     3       11     0      13    100        36.0        2.09       9.8      14
+  3 / 3.0 ms           16     7        9     0       7    100        30.2        4.17       8.4      16
+  4 / 4.0 ms           14    11        3     0       5    100        28.4        5.34       8.0      14
+  (limits = solids rebuilt per frame / cutting budget; gone = the model went back to the crowd first,
+   its record keeps the cut; frames = until the queue was empty;
+   worst frame and worst cuts = the burst's first frames; frame p95 = the 6 s after it)
+
+6. DEBRIS PHYSICS
+  most debris bodies moving at once: 16 (limit 32)
+  (milliseconds)                      p50    p95    p99    max
+  physics, debris moving             0.00   0.55   0.84   7.22   (3387 frames)
+  physics, no debris moving          0.00   0.05   0.06   0.32   (12385 frames)
+  pieces in the shared debris drawing at the end: 60 (6886 triangles)
+
+7. GPU
+  GPU time per frame                 0.00   0.00   0.00   0.00
+  most draw calls in a frame 0, most triangles 0
+
+8. THE CUTTING BUDGET FOR THIS PC
+  frame target: 16.7 ms (60 fps)
+  processor work in close-up frames without injuries, p95: 6.9 ms -> room for cutting: 9.7 ms
+  one solid rebuilt by a cut, p95: 1.68 ms
+  suggested: 2 solids per frame, budget 4.00 ms   (in use now: 2, 2.00 ms; the spec's start: 2, 2.00 ms)

@@ -1,13 +1,14 @@
-# The body model (stage 1 of the full character model)
+# The body model (stages 1 and 2 of the full character model)
 
 Every person in Game3D has one body for life: who they are, how they are
 built, which hand they favour, and the state of every tissue of every part,
 with the history of what happened to it. Combat writes its wounds on this
 body, and the character sheet shows it.
 
-Stage 1 (this one) is the body and the health card. Stage 2 adds how injuries
-heal, worsen and scar; stage 3 life outside combat (work, needs, relations);
-stage 4 ideas for the 3D.
+Stage 1 is the body and the health card. Stage 2 (see "Injuries over time"
+below) is how injuries go on after they happen: they swell, bleed, get
+infected or worse, heal fully or leave something for good. Stage 3 is life
+outside combat (work, needs, relations); stage 4 ideas for the 3D.
 
 ## The files
 
@@ -18,8 +19,10 @@ stage 4 ideas for the 3D.
 | `body/body_profile.gd` | One person's own body: identity, build, tissues, lost parts, history. Also makes random people. |
 | `body/body_functions.gd` | Works out what a body can do, with the reasons. |
 | `body/body_map.gd`, `body/meter_list.gd` | The body picture and the bars of the character sheet. |
+| `data/healing_data.gd` | Stage 2: how each tissue heals, care, rest, infection, bleeding after a fight, accidents. All its numbers live here. |
+| `body/healing.gd` | Stage 2: lets time pass for a body (`Healing.advance(body, days)`), accidents, the forecast. |
 | `scenes/character_sheet.gd` | The character sheet screen. |
-| `tests/body_tests.gd` | The checks (about 100). |
+| `tests/body_tests.gd` | The checks (about 150, stage 2 included). |
 
 ## The body plan
 
@@ -128,7 +131,97 @@ fighters as the fight left them, and Back returns to the same fight.
 - **Skills** and **Equipment**: a fighter's skills (with what their wounds
   leave of them) and gear. Trades, belongings and **Relations** come with
   stage 3.
+- **Time and care** (top right, stage 2): the day of their story, buttons
+  **+6 hours**, **+1 day**, **+1 week**, **+1 month**, who looks after the
+  wounds (No care, Basic care, A healer), what they do meanwhile (Bed rest,
+  Light work, Normal work, Hard work or fighting), and accidents to try
+  (**Happen** puts it on the side of the picked part). Under it, what time
+  brought. Each healing tissue says how it is ("swollen, mends to whole again
+  in about 14 days", "infected"), the **Recovery forecast** shows what they
+  can do in a week, a month, three months and a year, and warnings say when
+  they bleed or a wound is infected.
 - **Reset body** undoes everything tried on the screen.
+
+## Injuries over time (stage 2)
+
+`Healing.advance(body, days)` lets time pass. What it does follows
+Dominika's spec, section "Urazy":
+
+**One event, several injuries.** An accident or a blow writes one event in
+the history (day, cause) with a record per hurt tissue: side, part, tissue,
+kind, severity, how precisely it is known, and its status. The status goes
+fresh -> healing -> healed, or **lasting** (with what stays: "badly set",
+"loose", "stiff", "numb and weak"...), or **permanent** for a lost part. The
+record also keeps its course ("day 2 got infected", "day 9 the infection is
+gone", "day 47 healed (scarred)"), so a healed injury stays in the history.
+
+**From damage to limitation.** The tissue's condition is what the body
+functions read (stage 1), so every change below changes at once what they
+can do, and the Why box says why.
+
+**The course of each hurt tissue** (`BodyProfile.healing`, one state per
+part and tissue):
+
+- *Swelling*: the first day it gets worse (worst a day after, gone after
+  four days), so a twisted ankle is worse the morning after.
+- *Healing*: the tissue climbs back at its own speed (`TISSUES` in
+  `healing_data.gd`: skin 12 days from destroyed to whole, muscle 40, bone
+  70, ligaments 120, tendons and cartilage 150, nerves 250), faster in bed
+  (x1.25), slower with work (light x1, normal x0.8, hard x0.55), with little
+  blood, with fever, and after 30 years of age.
+- *How far*: a light injury heals fully; a severe one only partly, more with
+  care (`regain`). A broken bone only gets the splint's help in its first
+  three days. Healing to within 5% of how it was counts as healed; less
+  leaves a lasting injury. A tissue can't heal past what it was before the
+  injury (an old badly set bone broken again).
+- *Getting worse*: crushing, burns and frostbite go on getting worse for a
+  day to three; strain from overuse grows with daily work and heals with
+  rest; hard work can tear a healing joint, tendon, muscle or bone again.
+- *Infection*: an open wound (skin or a lining torn by at least 25%, or a
+  pierced gut, stomach, bladder...) may get infected each day: 7% without
+  care, 2.5% with basic care, 0.8% with a healer; a pierced gut far more
+  often. While infected the part stops healing and loses ground, fever and
+  pain rise, the body may turn it round by itself, a healer fights it, and if
+  it spreads to the blood it can kill.
+- *Bleeding after a fight*: what the combat rules left bleeding goes on hour
+  by hour. Cuts clot by themselves; an open artery or a limb's stump bleeds
+  until someone stops it (any care does, within minutes); a wounded organ
+  bleeds inside and slows down by itself (rest and a healer help). Blood
+  comes back over weeks.
+- *What stays*: a skin wound of 30% or more leaves a scar; a joint, tendon,
+  bone or nerve that never healed fully leaves chronic pain for good.
+- *Death*: too little blood, blood poisoning, or a vital function (breathing,
+  circulation, consciousness) failing.
+
+Care: **No care**, **Basic care** (cleaned, bandaged, splinted: stops
+bleeding, fewer infections, bones set well), **A healer** (also fights
+infections and helps severe injuries heal further).
+
+Everything is the same every time for the same body and the same steps (the
+dice come from the body's seed and the time); a saved body heals on exactly
+as before. `Healing.forecast(body, [7, 30, 90, 365])` looks ahead on a copy
+without the dice.
+
+**From the big battle to the camera.** A soldier has one body in every kind
+of fight. The quick tables of a big battle write their wounds on the main
+part of the hit body area (precision "region"; in battles of more than 60
+soldiers nothing is written down, the body just changes). When the camera
+comes close, the detailed dice hit the same tissues: nothing is reset or
+recalculated, so every limit stays. The health card of such a soldier writes
+the unrecorded damage as "wounds from a big fight (only the body area is
+known)", and it heals like any other wound.
+
+**Measured** (`tests/body_tests.gd`):
+
+| Trial | Result |
+|---|---|
+| Open fracture of the forearm (skin, muscle, bone, vessels), basic care, bed rest | worse the day after (swelling); skin closed after 3 weeks with a scar, bone healed by 3 months, grip back to 97% |
+| The same without care | the bone heals badly set: grip 85% for good |
+| 80 open fractures, 30 days | infected 26 / 10 / 5, dead 5 / 0 / 0 (no care / basic / healer) |
+| 60 stabs in the belly (pierced gut), 30 days | dead 53 / 44 / 6 |
+| Survivors of 80 duels | 73 of 128 bleed to death after the fight without care, 29 with basic care; with care two in three are worse the next morning, and after four months nobody is worse and 98 of 99 are better |
+| Dislocated shoulder without care, a year | ligaments stay loose, chronic pain |
+| 80 soldiers off camera, then the camera | every wounded soldier can do exactly what they could before; the detailed blows add to the old wounds |
 
 ## Adding to it
 
@@ -139,3 +232,6 @@ fighters as the fight left them, and Back returns to the same fight.
   sheet shows it at once.
 - Another species: another data file like `human_anatomy.gd`, named in
   `Anatomy.species_data()`.
+- A new tissue's healing, a new accident, other infection or bleeding
+  numbers: `data/healing_data.gd`. Run `tests/body_tests.gd`, or open the
+  Character sheet and press **+1 week** to watch it.

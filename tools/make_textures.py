@@ -1076,6 +1076,49 @@ def clothing_tiles():
     add(tt)
 
 
+TOGA = np.array([0.90, 0.88, 0.81])      # bleached wool of a toga (not tinted)
+
+
+def hanging_tiles():
+    """Hanging cloth (16 December 2026): cloaks, capes, robes, dresses,
+    togas and skirts. Their solids are made of `drape` (the side's colour),
+    `drape_skirt` (cloth2, like trousers) and `toga_drape` (white wool with a
+    border in the side's colour), lined with `lining`. The toga's chest has
+    the fold that goes over the shoulder. Robes and dresses wear the coat's
+    and the tunic's fields on the chest and arms."""
+    W, H = 32, 64
+    ay, _ = old(H, W, 32, 16)
+
+    def drape(group, base, name, k=0.9):
+        t = Tile(name, W, H).set(base * (1 + folds(H, W, k=k, amount=0.13))[..., None], group)
+        t.set(base * 0.62, group, ay >= 29)                                  # hem band
+        t.set(base * 1.08, group, (ay >= 28) & (ay < 28.6))                  # its stitched edge
+        return add(t)
+
+    drape("cloth", wool(H, W) * 0.82, "drape")
+    drape("cloth2", wool(H, W) * 0.85, "drape_skirt", k=1.1)
+    tg = Tile("toga_drape", W, H, "none").set(gray(0.92 + 0.05 * fbm(H, W, 3, 2)) * TOGA
+                                             * (1 + folds(H, W, k=0.8, amount=0.1))[..., None], "none")
+    tg.set(wool(H, W) * 0.8, "cloth", (ay >= 28.5) & (ay < 30.5))            # the border
+    add(tg)
+    n = 32
+    add(Tile("lining", n, n).set(wool(n, n) * 0.5, "cloth"))
+
+    # The toga's chest: the cloth comes over the left shoulder and runs down
+    # across the chest to the right hip, in folds, edged with the border.
+    T = 64
+    oy, ox = old(T, T, 32, 32)
+    base = gray(0.92 + 0.05 * fbm(T, T, 3, 2)) * TOGA
+    tf = Tile("toga_front", T, T, "none").set(base * (1 + folds(T, T, k=0.6, amount=0.07))[..., None], "none")
+    d = (ox - 26) + oy * 0.62               # 0 along the fold's upper edge
+    sash = (d < 0) & (d > -13)
+    tf.set(base * (1 + 0.12 * np.sin(d * 1.3))[..., None], "none", sash)
+    tf.set(wool(T, T) * 0.8, "cloth", (d <= 0) & (d > -1.6))                  # border along the fold
+    tf.set(base * 0.8, "none", (d <= -13) & (d > -13.8))                     # shadow under it
+    tf.set(skin_detail(T, T), "skin", (oy < 4) & (np.abs(ox - 12) < 6 - oy))   # the neck opening
+    add(tf)
+
+
 # ============================================================ arena textures
 
 def arena_textures():
@@ -1175,14 +1218,32 @@ def pack(tiles, width, height):
     return place, y + shelf_h
 
 
+# The orders pack_tight tries, first that fits wins: tallest first, then
+# largest first, then longest side first.
+PACK_ORDERS = [
+    lambda t: (-padded(t)[1], -padded(t)[0], t.name),
+    lambda t: (-padded(t)[0] * padded(t)[1], t.name),
+    lambda t: (-max(padded(t)), -padded(t)[0] * padded(t)[1], t.name),
+]
+
+
 def pack_tight(tiles, width, height):
-    """Packs closer than pack(): biggest fields first, each at the highest,
+    """Packs closer than pack(): big fields first, each at the highest,
     then leftmost, free place where it fits (on a grid of ALIGN pixels, so
     every field with its margin still starts on a multiple of ALIGN). The
-    big atlas needs it since the clothes were added."""
+    big atlas needs it since the clothes were added. Tries the orders of
+    PACK_ORDERS until one fits."""
+    for key in PACK_ORDERS:
+        got = _pack_grid(tiles, width, height, key)
+        if got is not None:
+            return got
+    raise ValueError(f"No room in the {width} x {height} atlas for {len(tiles)} tiles")
+
+
+def _pack_grid(tiles, width, height, key):
     gw, gh = width // ALIGN, height // ALIGN
     free = np.ones((gh, gw), dtype=bool)
-    order = sorted(tiles, key=lambda t: (-padded(t)[1], -padded(t)[0], t.name))
+    order = sorted(tiles, key=key)
     place = {}
     used = 0
     for t in order:
@@ -1196,7 +1257,7 @@ def pack_tight(tiles, width, height):
         fits = (sat[ch:, cw:] - sat[:-ch, cw:] - sat[ch:, :-cw] + sat[:-ch, :-cw]) == cw * ch
         spots = np.argwhere(fits)
         if spots.size == 0:
-            raise ValueError(f"No room in the atlas for {t.name}")
+            return None
         gy, gx = spots[0]
         free[gy:gy + ch, gx:gx + cw] = False
         place[t.name] = (int(gx) * ALIGN, int(gy) * ALIGN)
@@ -1423,6 +1484,7 @@ def main():
     # small atlas and the blend map below come out as before.
     saved = rng.bit_generator.state
     clothing_tiles()
+    hanging_tiles()
     rng.bit_generator.state = saved
     write_atlas()
     write_small()

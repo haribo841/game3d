@@ -217,7 +217,11 @@ Wear costs about 9 % more time in a 1000 v 1000 quick battle (one blow in
 three does the wear; a cache keeps each item's maximum points; hit tables
 and armour per body area are cached on the soldier).
 
-## 10. Step 3 proposal: the workshop and the economy
+## 10. Step 3: the workshop and the economy
+
+**Done on 15 December 2026: see `docs/CAMPAIGN_COMPANY.md`** (the company that
+keeps its survivors and their kit, and the smithy). Points 1-4 below are in;
+point 5, the two prices, is not yet. The proposal as it was:
 
 What the data already holds and step 3 would use: work time and trade value
 per quality, the smith's skill per quality, condition per part, sharpness,
@@ -246,10 +250,9 @@ per quality, the smith's skill per quality, condition per part, sharpness,
    trade value formula) is what you pay. A cheap metal made well can then be
    a bargain, and a masterwork a luxury.
 
-Questions for Dominika before step 3: should the campaign keep its
-survivors and their kit between battles? Should metal and smith hours be
-separate resources, or should everything stay in gold? Should repairs be
-done by hand in the smithy, or automatically with a cost shown?
+Dominika's answers (15 December 2026): yes, the campaign keeps its survivors
+and their kit; yes, metal and smith hours are separate resources; yes,
+repairs are done by hand in the smithy. Each battle's pay comes in full.
 
 ## 11. Files and tests
 

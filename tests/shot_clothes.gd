@@ -93,12 +93,13 @@ func _run() -> void:
 	await frames(2)
 
 	# The outfits as regiments in a campaign battle.
+	Company.saving = false
+	Company.current = Company.fresh(2)
 	var c = load("res://scenes/campaign.tscn").instantiate()
 	c.save_enabled = false
 	root.add_child(c)
 	await frames(2)
 	c.unlocked = 3
-	c.saved_plans = {}
 	c.start_plan(2)
 	var designs := Designs.all()
 	var keys: Array = [Designs.key_of(designs[1]), Designs.key_of(designs[2]), Designs.key_of(designs[3]),

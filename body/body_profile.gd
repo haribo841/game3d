@@ -64,6 +64,16 @@ var pain := 0.0                  # same scale as the combat rules (100 x toughne
 var fatigue := 0.0               # 0 = rested, 1 = exhausted
 var fever := 0.0                 # 0 = none, 1 = burning up
 
+# The course of injuries over time (stage 2, see body/healing.gd)
+var day := 0.0                   # days gone by in this person's story (Healing.advance moves it on)
+var care := "none"               # how their wounds are looked after: "none", "basic", "healer"
+var activity := "rest"           # what they do while healing: "rest", "light", "normal", "hard"
+var healing := {}                # "part|tissue" -> healing state of a tissue still healing
+var bleeding := 0.0              # bleeding left from a fight, share of blood per hour (clots)
+var artery := 0.0                # ...from an open artery or a stump (stops only with care)
+var inner := 0.0                 # ...inside, from a wounded organ (slows down by itself)
+var chronic_pain := 0.0          # pain that stays for good from old injuries
+
 var _next_event := 1
 var _anatomy: Anatomy = null
 
@@ -189,12 +199,13 @@ func readiness() -> Dictionary:
 
 ## Starts a new event (a fight, a fall, a test in the sheet). Returns its id;
 ## pass it to injure() and lose_part() so its injuries stay together.
-func begin_event(cause: String, when: String, day := 0) -> int:
+func begin_event(cause: String, when: String, on_day := -1) -> int:
 	if not keeps_history:
 		return -1
 	var id := _next_event
 	_next_event += 1
-	history.append({"id": id, "day": day, "when": when, "cause": cause, "injuries": []})
+	history.append({"id": id, "day": on_day if on_day >= 0 else floori(day), "when": when, "cause": cause,
+			"injuries": []})
 	return id
 
 
@@ -252,7 +263,7 @@ func lose_part(part_id: String, event_id: int, precision := "part", kind := "los
 			missing[d] = part_id
 			changed[d] = true
 	_record(event_id, {"part": part_id, "tissue": "", "kind": kind, "severity": 1.0,
-			"precision": precision, "status": "permanent", "note": note})
+			"precision": precision, "status": "permanent", "note": note, "stump": true})
 
 
 ## Loses some of the pieces of a part made of many (teeth).
@@ -276,7 +287,7 @@ func add_scar(part_id: String, tissue_id: String, size: float, event_id: int) ->
 
 
 ## Makes a part whole again, with everything that hangs from it (the
-## character sheet's Heal button; real healing is stage 2). What was written
+## character sheet's Heal button, at once; see body/healing.gd for real healing). What was written
 ## down about it stays in the history, marked healed.
 func restore_part(part_id: String) -> void:
 	var redo: Array[String] = [part_id]
@@ -286,6 +297,8 @@ func restore_part(part_id: String) -> void:
 		if missing[pid] == part_id or (lost_with != "" and missing[pid] == lost_with):
 			redo.append(pid)
 	for pid in redo:
+		for t in anatomy().part(pid)["tissue_ids"]:
+			healing.erase(pid + "|" + t)
 		if missing.has(pid) and (missing[pid] == pid or missing[pid] == part_id or missing[pid] == lost_with
 				or redo.has(missing[pid])):
 			missing.erase(pid)
@@ -296,6 +309,8 @@ func restore_part(part_id: String) -> void:
 		for inj in e["injuries"]:
 			if redo.has(inj["part"]) and inj["status"] != "healed":
 				inj["status"] = "healed"
+			if redo.has(inj["part"]):
+				inj["left"] = 1.0
 
 
 func _record(event_id: int, injury: Dictionary) -> void:
@@ -361,6 +376,22 @@ static func from_soldier(s: Soldier) -> BodyProfile:
 	b.pain = s.pain
 	b.alive = s.alive
 	b.cause_of_death = s.cause_of_death
+	b.keeps_history = true       # the copy is a person now: what happens next is written down
+	# Bleeding that goes on after the fight (per hour): small cuts clot, an open
+	# artery or a stump needs care, a wounded organ bleeds inside.
+	var inside := 0.0
+	for e in b.history:
+		for inj in e["injuries"]:
+			var p: Dictionary = b.anatomy().part(inj["part"])
+			if float(p["organ_bleed"]) > 0.0 and inj["tissue"] == "organ" and inj["status"] == "fresh":
+				inside += float(p["organ_bleed"]) * float(inj["severity"])
+	inside = minf(inside, s.artery_bleed)
+	var outside := maxf(0.0, s.artery_bleed - inside)
+	var small := 0.0 if outside >= float(HealingData.FROM_FIGHT["big_artery"]) else outside
+	b.bleeding = s.bleed_rate * float(HealingData.FROM_FIGHT["bleed"]) + small * float(HealingData.FROM_FIGHT["small"]) \
+			if s.alive else 0.0
+	b.artery = (outside - small) * float(HealingData.FROM_FIGHT["artery"]) if s.alive else 0.0
+	b.inner = inside * float(HealingData.FROM_FIGHT["inner"]) if s.alive else 0.0
 	var skills := []
 	for sk in s.skills:
 		skills.append([sk, int(s.skills[sk]), snappedf(s.effective_skill(sk), 0.1)])
@@ -435,8 +466,11 @@ func _roll_past(rng: RandomNumberGenerator) -> void:
 
 func _heal_event(event_id: int) -> void:
 	for inj in event(event_id)["injuries"]:
+		inj.erase("stump")
 		if inj["status"] == "fresh":
 			inj["status"] = "healed"
+		if inj["tissue"] != "":
+			inj["left"] = condition(inj["part"], inj["tissue"])   # what it healed to
 
 
 # ================================================================ saving
@@ -451,6 +485,8 @@ func to_dict() -> Dictionary:
 		"alive": alive, "cause_of_death": cause_of_death, "keeps_history": keeps_history,
 		"blood": blood, "pain": pain, "fatigue": fatigue, "fever": fever,
 		"next_event": _next_event, "notes": notes.duplicate(true),
+		"day": day, "care": care, "activity": activity, "healing": healing.duplicate(true),
+		"bleeding": bleeding, "artery": artery, "inner": inner, "chronic_pain": chronic_pain,
 	}
 
 
@@ -480,6 +516,17 @@ static func from_dict(d: Dictionary) -> BodyProfile:
 	b.fever = float(d.get("fever", 0.0))
 	b._next_event = int(d.get("next_event", b.history.size() + 1))
 	b.notes = d.get("notes", {}).duplicate(true)
+	b.day = float(d.get("day", 0.0))
+	b.care = d.get("care", "none")
+	b.activity = d.get("activity", "rest")
+	b.healing = d.get("healing", {}).duplicate(true)
+	for key in b.healing:
+		b.healing[key]["care"] = int(b.healing[key]["care"])
+		b.healing[key]["event"] = int(b.healing[key]["event"])
+	b.bleeding = float(d.get("bleeding", 0.0))
+	b.artery = float(d.get("artery", 0.0))
+	b.inner = float(d.get("inner", 0.0))
+	b.chronic_pain = float(d.get("chronic_pain", 0.0))
 	for pid in b.tissue:
 		for t in b.tissue[pid]:
 			if b.anatomy().tissues.get(t, {}).get("nerve_path", false):

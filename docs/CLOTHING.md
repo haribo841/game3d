@@ -4,9 +4,10 @@ Dominika's request (15 December 2026): the Armoury is a prototype, armour
 options are still missing and will be added step by step, following
 [Dwarf Fortress's Armor page](https://www.dwarffortresswiki.org/index.php/Armor)
 and its clothing chart (bodywear, legwear, footwear, handwear, headwear).
-She picked this batch first: **clothes and armour worn on the body**. Cloaks,
-capes, skirts, robes, dresses and togas (they need cloth that hangs and moves),
-masks and veils come in a later batch, and so do more weapons.
+She picked this batch first: **clothes and armour worn on the body**. The
+second batch, **cloaks, capes, skirts, robes, dresses and togas** (cloth that
+hangs and moves), followed the same night: see "Second batch: hanging cloth"
+at the end. Masks and veils come in a later batch, and so do more weapons.
 
 ## What is new
 
@@ -120,3 +121,113 @@ textures at every level, like padding and mail.
   and a campaign battle (`screenshots/clothes/`).
 - All the other suites pass; `texture_tests`, `lod_tests` know the new fields
   and high boots.
+
+
+# Second batch: hanging cloth
+
+Dominika's choice (15 December 2026, 23:50): "Peleryny, spódnice, szaty":
+the things that hang loose and need new 3D shapes: cloak, cape, skirts,
+dress, robe, toga. 8 new pieces, 39 in all.
+
+## What is new
+
+| Piece | Layer | Stops cut / pierce, softens blunt | Covers | Weight |
+|---|---|---|---|---|
+| Dress | 2 (instead of a tunic) | 1.5 / 1, 4% | chest, belly, upper arms, thighs, shins 75%; dodging -1% | 1.2 kg |
+| Short skirt | 2.5 (over the tunic, under a coat) | 1.5 / 1, 3% | hips, thighs 50% | 0.4 kg |
+| Skirt | 2.5 | 1.5 / 1, 3% | hips, thighs | 0.6 kg |
+| Long skirt | 2.5 | 1.5 / 1, 3% | hips, thighs, shins 80%; dodging -0.5% | 0.9 kg |
+| Wool robe | 3 (instead of a coat) | 2.5 / 2, 10% | everything from the neck to the shins, long sleeves; dodging -1.5% | 2.5 kg |
+| Toga | 3 | 2 / 1.5, 8% | chest, belly, upper arms 60%, thighs 80%; dodging -1% | 3.0 kg |
+| Cape | 8 cover (over everything) | 2 / 1.5, 8% | back and shoulders: chest 50%, upper arms 30% | 1.0 kg |
+| Wool cloak | 8 cover | 2.5 / 2, 10% | chest 60%, belly 55%, arms, thighs 35%; dodging -1% | 2.5 kg |
+
+All are cloth, so they wear and tear like the other clothes. A cloak or cape
+hangs from a leather **clasp** (its own wear part): when the clasp tears off,
+the whole thing falls, like armour whose straps break. Layers follow Dwarf
+Fortress (dress under, skirts, robe and toga over, cloak and cape cover);
+layers may now be halves, so skirts go between the tunic and a coat.
+
+**The Armoury**: the Body tab's "Tunic" row is now "Tunic, dress", "Coat" is
+"Coat, robe" (vest, coat, robe or toga), and a new "Cloak" row (cape or
+cloak) comes last. The Legs tab has a new "Skirt" row (short, ordinary or
+long).
+
+## How they hang and move
+
+They are real solids close up (LOD0) and in the middle distance (LOD1), on
+new **cloth joints** (`FighterModel._cloth`) that turn on their own every
+frame (`_update_cloth`):
+
+- **Skirts, robes, dresses, togas**: a bell from the waist hangs on the
+  "skirt" joint below the hips, which always points at the middle of the
+  knees, so it swings as the legs stride. Long ones (long skirt, robe, dress)
+  add a second bell from the knees down on a "hem" joint, which points at the
+  middle of the ankles. The legs inside are drawn as before but show what is
+  under (trousers, bare legs); far away (LOD2, LOD3) the legs are painted with
+  the cloth.
+- **Cloaks and capes**: a mantle round the shoulders and a panel down the
+  back. The cloak's long lower panel hangs on a "cloak" joint at the shoulder
+  blades: it hangs straight down whichever way the body leans, swings back a
+  little when walking, and **never lets a leg, the seat or the hem of a skirt
+  through**: every frame it swings back just far enough that they stay in
+  front of it (at most 1.25 rad). Behind a soldier sitting on the ground it
+  lies back on the ground instead of going into it; on a soldier lying on
+  his face it lies on his seat and thighs (his shins, standing up from the
+  knees, go through it rather than hold it up like a board), on his back it
+  is under him. A cape is only the mantle and the upper panel.
+- **A skirt under a longer one is left out** (a skirt under a robe, a dress
+  under a long skirt), close up and in the crowd
+  (`ArmourModels.covered_cloth`). Under a shorter one only the bell it covers
+  is left out (a skirt over a dress: the dress's bell below the knee stays).
+- The hem band of a long piece is painted once, at the very bottom
+  (`uv_box`: one texture spread over both bells / both panels).
+
+**Triangles** (LOD0 / LOD1, `ArmourModels.BUDGET`; nothing at LOD2 and
+LOD3): cape 48 / 32, cloak 68 / 44, short skirt, skirt and toga 28 / 20, long
+skirt, robe and dress 56 / 40. Every solid is closed and under 64 triangles.
+The heaviest soldier possible is now a knight in full plate with a cloak and
+a short skirt over a dress: **1,116 / 616** (the spec says 964 / 512).
+Dominika decided on 16 December to raise the limit for cloth rather than
+paint it on soldiers over 964 / 512: at most about 9,100 more triangles in a
+battle (16 soldiers close up, 64 in the middle distance).
+
+**In the crowd** (LOD1) every piece is one shared mesh posed on guard, like
+the armour. The cloak's lower panel is its own group in the crowd shader
+(`CrowdMesh.GROUP_CLOAK`, pivot `pivots["cloak"]`): it swings back as the
+legs stride, lies back behind a sitting soldier and folds away on a lying one
+(a stiff panel over a body in guard pose looked like a board; the cloak is
+still painted on his back). Feet can poke through the hem of a long robe
+there while striding (too small to see at that distance).
+
+## How they look
+
+`FighterLook.LOOKS` has the new pieces. A cloak or cape only has a back: far
+away the soldier's back shows the cloth and his chest what is under it. A
+robe shows the coat's tiles on the body and cloth down the legs; a dress the
+tunic's tiles and cloth; a toga a white sash with a coloured border.
+
+5 new texture fields (`hanging_tiles()` in `tools/make_textures.py`): cloth
+with folds and a hem band (cloak, robe, dress), a second cloth for skirts,
+the toga's white cloth with a border, a lining (the inside of a cloak) and
+the toga's chest. 129 fields now fill 97% of the sheet; the old 124 kept
+every pixel (they only moved: the packer now tries a few orders and takes
+the first that fits). The sheet is nearly full.
+
+## Checks
+
+- `tests/cloth_tests.gd` (135 checks): every piece has numbers, a slot, a
+  look, wear parts (a clasp on cloaks and capes) and atlas fields; layers;
+  triangles at every level, closed solids; the heaviest of all 144 ways to
+  wear cloth over full plate; which skirts are left out (close up and far
+  away agree on all 21 pairs); the cloak stays at least 79 mm behind the legs
+  and 20 mm behind hems while walking, slashing, chopping, thrusting,
+  blocking, dodging and sitting, stays out of the ground when sitting and
+  lies on a soldier lying on his face;
+  the skirt points at the knees; looks far away and close up; the crowd's
+  meshes and its turning cloak panel.
+- `tests/shot_cloth.gd`: seven outfits in the Armoury from the front and the
+  back, a side view of five walking, swinging, sitting and lying, LOD1-3, the
+  shop and a campaign battle (`screenshots/cloth/`).
+- All the other suites pass unchanged (`field_tests` census the same: no
+  standard regiment wears hanging cloth).

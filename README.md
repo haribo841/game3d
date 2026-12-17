@@ -1,4 +1,4 @@
-# Game3D: the autobattler demo (Step 7, with clothing and light armour)
+# Game3D Step 8 (0.8)
 
 A small autobattler with Quake-style graphics. You get gold, buy regiments of
 soldiers, place them on your side of a field and press **Fight**. Then you
@@ -22,6 +22,9 @@ socks, sandals, shoes, high boots, mail chausses, gloves, mittens, hoods and
 turbans (17 new pieces, 31 in all). The Armoury sorts them into tabs (Head,
 Body, Arms, Legs, Feet), every soldier now really wears his tunic and
 trousers, and each piece shows on the fighter. See `docs/CLOTHING.md`.
+Then **hanging cloth**: cloaks, capes, robes, dresses, togas and short,
+ordinary and long skirts, real 3D shapes that swing with the legs and hang
+behind the body (8 more pieces, 39 in all).
 
 Also new: an **Options** screen in the menu for the window size or full
 screen, how chunky the pixels are, and whether the camera turns by itself.
@@ -35,7 +38,26 @@ handwork) is worked out from them. The **Character sheet** shows it all:
 click a part, cut off a finger, and watch the precision grip of that hand
 drop while the other hand stays whole. See `docs/BODY_MODEL.md`.
 
-Newest of all: **textures 1024 x 512** (stage 3 of "Docelowy model
+And now **injuries go on over time** (stage 2 of the full character model).
+On the character sheet you can let time pass (+6 hours, +1 day, +1 week, +1
+month), choose the care (none, basic, a healer) and what the person does
+meanwhile (bed rest to hard work), and try accidents (a twisted ankle, an
+open fracture, a stab in the belly...). Wounds swell the day after, bleed on
+after a fight, may get infected, heal at each tissue's own pace, and leave
+scars, a badly set bone, a loose joint or chronic pain. A forecast shows what
+they will be able to do in a week, a month and a year.
+
+Newest of all: **profiling the 1500 v 1500 battle** (stage 4 of
+"Docelowy model postaci", the last one). The quick battle has a **Profile
+1500 v 1500** button: a big battle on a fixed script (marching, the melee up
+close, four bursts where every close-up soldier loses a limb at the same
+moment, the middle distance, the whole field) that measures separately where
+each frame's time goes (combat rules, rebuilding meshes, debris physics, the
+graphics card) and shows a report with percentiles. It then suggests cutting
+limits for your PC, which one button saves. The cutting budget now covers all
+of the cutting work, so a burst stays within it. See `docs/PROFILING.md`.
+
+Before that: **textures 1024 x 512** (stage 3 of "Docelowy model
 postaci"). The shared sheet every soldier is painted from is now twice as
 sharp, with the field sizes of Dominika's table (face 64 x 64, breastplate
 128 x 128, blade 32 x 96...), and its mask also says how rough and how
@@ -90,10 +112,11 @@ up to 1500 a side), the duel arena, blade mode and the text combat simulator.
 That's all: no installer, no Godot needed. Press **F11** (or Alt+Enter) to
 switch between a window and full screen, or pick it in **Options**.
 
-Your campaign progress and your last army for each battle are saved by
-themselves in `%APPDATA%\Game3D\campaign.cfg` (paste `%APPDATA%\Game3D`
-into the address bar of a File Explorer window to find it). Delete that file,
-or press **Start over** in the campaign, to begin again. Your Armoury designs
+Your campaign is saved by itself in `%APPDATA%\Game3D\`: your company (its
+soldiers, gear, stores, metal and smiths) in `company.dat` and the medals in
+`campaign.cfg` (paste `%APPDATA%\Game3D` into the address bar of a File
+Explorer window to find it). Delete both files, or press **Start over** in
+the campaign, to begin again. Your Armoury designs
 are saved next to it, in `designs.cfg`; delete that file to forget them all.
 The Options are in `settings.cfg` in the same folder.
 
@@ -154,10 +177,17 @@ size too, and the Options remember it.
 
 ## The campaign
 
-The campaign opens on the list of battles. Only the first is open at the
-start; win a battle to open the next one. The medal next to each battle is
-the best you've done: **bronze** for a win, **silver** if more than 35% of
+The campaign opens on the list of battles. One **company** fights them all,
+one after another: only its next battle can be fought, and the ones it has
+won show their medal: **bronze** for a win, **silver** if more than 35% of
 your soldiers were still standing at the end, **gold** for more than 60%.
+
+Each battle pays its gold before you plan it. The soldiers who survive a won
+battle go on to the next one with their wounds healed (a lost hand stays
+lost) and their gear as the battle left it; the gear of the fallen goes to
+the stores. Between battles the **smithy** mends and sharpens it (see below
+and `docs/CAMPAIGN_COMPANY.md`). Lose a battle and nothing is lost: you try
+it again with the company as it was.
 
 ### Planning your army
 
@@ -172,8 +202,14 @@ army may stand.
 3. Click to place it. You keep holding the same unit, so you can click again
    to place another; right-click (or Esc) to stop.
 4. Click a regiment that is already placed to pick it up and move it.
-   Right-click it to send it home: you get its gold back.
-5. When you're happy, press **Fight!** (or Enter).
+   Right-click it to send it away: a regiment you bought for this battle
+   goes home and you get its gold back; one that has fought before waits in
+   the reserve.
+5. The shop's **Company** tab lists your regiments that have fought, with
+   how many are left and how whole their gear is ("Spearmen: 16 of 20, gear
+   82%"). Click one to place it; **+4: 18g** fills it up with new recruits.
+   **Line up** puts all your regiments in rows across the yellow box.
+6. When you're happy, press **Fight!** (or Enter).
 
 | Unit | Regiment | Gold | Good to know |
 |---|---|---|---|
@@ -196,8 +232,25 @@ Your own designs from the Armoury are on the second tab of the shop, **Your
 designs**: click one and place it like any other regiment. The **Armoury**
 button in the bottom bar takes you to the Armoury, and its **Back to the
 campaign** button brings you back to the same battle with your army still in
-place. (If you made a design dearer and your army no longer fits your gold,
-the army is cleared.)
+place. (Regiments you already bought keep their soldiers and gear when you
+change their design; new regiments and new recruits get the new gear.)
+
+### The smithy
+
+**Smithy** (bottom bar, or the Company tab) opens the smithy between two
+battles. You spend gold, metal (copper, bronze, iron, steel) and smith hours
+(every smith works 60 hours before each battle):
+
+- Pick a regiment at the top of the middle column: each row is one kind of
+  item, how whole it is and how sharp; **Sharpen** and **Mend** do that row
+  (hover to see what it takes). **Do all the work** does everything it can.
+- **Smiths** (left): their skill decides how well they make things (skill 4
+  usually makes "fine" Q2 work); they get better with work. Hire more there.
+- **Stores** (right): spare gear. **Give** hands it to the picked regiment,
+  **Mend** mends it, **Melt** turns it back into half its metal.
+- **Make new gear** (bottom right): pick the item, the metal and the smith.
+- **Buy 10 kg** (top): the market's metal.
+- **Back to the campaign** (or Esc) goes back to planning.
 
 ### Watching
 
@@ -360,6 +413,13 @@ choices use the shares in `data/unit_types.gd` (levies and spearmen are most
 common, knights and berserkers rare); the other choices fill a whole army with
 one unit type.
 
+**Profile 1500 v 1500** (at the bottom of **New battle...**) plays a 1500 v
+1500 battle on a fixed script for about 2.5 minutes while it measures every
+frame; don't touch anything (Esc stops it). The report then fills the screen
+and is saved in `%APPDATA%\Game3D\profile\`. **Use the suggested limits on
+this PC** saves the cutting limits it found for your PC; **Back to the spec's
+limits** goes back to 2 solids and 2 ms. See `docs/PROFILING.md`.
+
 ## Watching a duel
 
 The fight log at the bottom tells you what the dice decided; the arena shows
@@ -394,7 +454,9 @@ things out: nothing you do on this screen changes a campaign or a saved game.
 |---|---|
 | **Body / Skeleton / Organs / Nerves** | What the body map shows. Nerves shows how well the brain's signal reaches each part: cut the spinal cord and everything below it turns red. |
 | The body map | The person facing you (their right side is on your left), with close-ups of the head, hands and feet. Green is healthy, yellow hurt, red badly hurt, a dashed outline lost. Click a part to pick it. |
-| Middle panel | The picked part: its tissues from the outside in, each with a slider (100% healthy, 0% destroyed), **Cut off** and **Heal**, what it takes part in, and what happened to it. At the bottom: pain, tiredness, fever and blood today. |
+| Middle panel | The picked part: its tissues from the outside in, each with a slider (100% healthy, 0% destroyed) and, while it heals, how it is doing ("swollen, mends to whole again in about 14 days"); **Cut off** and **Heal** (at once); what it takes part in; and what happened to it, with its course. At the bottom: pain, tiredness, fever and blood today. |
+| **Time and care** (top right) | The day of their story. **+6 hours**, **+1 day**, **+1 week**, **+1 month** let time pass. Pick the care (**No care**, **Basic care**: bandage and splint, **A healer**) and what they do (**Bed rest** heals fastest, **Hard work or fighting** can tear a healing joint again). Pick an accident and press **Happen** (it happens on the side of the part you picked). Below: what time brought. |
+| **Recovery forecast** | What they can do now, in a week, a month, three months and a year, if all goes well. |
 | **Why** | Click any bar on the right and it says what lowers it, down to the tissue, for example "lost right index finger". The underlined words are links. |
 | **Limited now** | Everything that doesn't work fully, worst first. |
 | **What they can do** | Walking, running, fighting with one or two hands, holding a shield, heavy work, fine handwork and more, from 0 to 100%. "can't" means a minimum isn't met (a weapon needs a power grip of at least 55%). |
@@ -406,6 +468,14 @@ things out: nothing you do on this screen changes a campaign or a saved game.
 Try this: pick the right index finger, press **Cut off**, then click the
 "precision grip" R bar. It drops to 70% while the L bar stays at 100%, and the
 Why box says why.
+
+And this: click the right forearm, pick "Broke a forearm on the rocks" and
+press **Happen**. Choose **Basic care**, then press **+1 day**: the swollen
+forearm is worse than right after. Press **+1 month** a few times and watch
+the skin close with a scar and the bone knit. Press **Reset body** and do the
+same with **No care**: the wound may get infected, and the bone heals badly
+set. Cut off a hand with **No care** and press **+6 hours** to see why care
+matters after a fight.
 
 ## Blade mode
 
@@ -452,7 +522,10 @@ section 9 about armies).
 |---|---|
 | Unit prices, regiment sizes, the campaign battles, their gold and enemy armies | `data/campaign.gd` (then run `tests/campaign_check.gd` to see if every battle can still be won) |
 | Medal limits, what the campaign screens say | `scenes/campaign.gd` |
+| The company and the smithy: metal prices, the market, loot, smith hours, job hours, making times, smiths' skill, who goes home after a battle | `data/smithy_data.gd` (see `docs/CAMPAIGN_COMPANY.md`; then run `tests/campaign_run.gd`) |
+| The smithy screen | `scenes/smithy.gd` |
 | Combat rules and numbers | the `data/` folder (see `docs/COMBAT_RULES.md`) |
+| How injuries heal: speed per tissue, care, rest, infection, bleeding after a fight, the accidents on the character sheet | `data/healing_data.gd` (see `docs/BODY_MODEL.md`; then run `tests/body_tests.gd`) |
 | Soldier looks: skin, hair, team colours, which armour shows | `fighter/fighter_look.gd` |
 | How strength, agility and toughness change the body | `shape_of()` in `fighter/fighter_look.gd` |
 | The build sliders' range | `STAT_MIN` and `STAT_MAX` at the top of `data/designs.gd` |
@@ -474,9 +547,11 @@ section 9 about armies).
 | How regiments line up, march and charge; walking speed; fighting distance | the numbers at the top of `combat/field_battle.gd` |
 | When a soldier is drawn at which level of detail, and how many at most | `data/lod_rules.gd` (see `docs/MODEL_LOD.md`) |
 | Wound marks, the cutting rules, limping, debris limits | see the table in `docs/INJURIES_3D.md` |
+| The cutting limits (solids rebuilt per frame, the budget in microseconds) | `REBUILDS_PER_FRAME` and `BUDGET_USEC` at the top of `fighter/cut_queue.gd` (a PC with saved limits uses those instead) |
+| The profile's script: how long each part lasts, the bursts and their limits | the numbers at the top of `profiling/profile_run.gd` (see `docs/PROFILING.md`) |
 | The textures: field sizes, roughness and metal per material, how shiny metal looks | `tools/make_textures.py` (`PROPS`, then run it) and `metal_amount` in `fighter/atlas.gdshaderinc` (see `docs/TEXTURES.md`) |
 | The shapes of the body parts (close up and middle distance) | `fighter/body_models.gd` |
-| Armour plates, helmets, bracers, gauntlets, greaves, boots and high boots | `fighter/armour_models.gd` |
+| Armour plates, helmets, bracers, gauntlets, greaves, boots and high boots, and the hanging cloth's shapes | `fighter/armour_models.gd` (how cloth swings: `_update_cloth` in `fighter/fighter_model.gd`) |
 | The field, trees, rocks, hills, sky and fog | `army/battlefield.gd` |
 | Blood and sparks | `fx/effects.gd` |
 
@@ -493,6 +568,7 @@ project in Godot once so it imports the new pictures.
 scenes/    the menu, the campaign, the Armoury, the battle, the duel, blade mode, the Options
            and the character sheet (start here)
   campaign.gd        planning, fighting and results (builds on battle.gd)
+  smithy.gd          the smithy between campaign battles
   armoury.gd         the character editor
   options.gd         the Options screen
   character_sheet.gd the body and health card
@@ -500,6 +576,7 @@ body/      the full body of every person (see docs/BODY_MODEL.md)
   anatomy.gd         the body plan, ready to use
   body_profile.gd    one person's own body, wounds and history
   body_functions.gd  what a body can still do, and why
+  healing.gd         how injuries go on over time: healing, infection, bleeding, accidents
   body_map.gd        the body picture of the character sheet
   meter_list.gd      its bars
 army/      drawing whole armies
@@ -516,6 +593,9 @@ slicing/   the free-angle mesh slicer
   slice_piece.gd     a piece in the scene
   slice_link.gd      what holds two pieces together
   chunk.gd           a loose piece that falls and tumbles (physics)
+profiling/ measuring the 1500 v 1500 battle (see docs/PROFILING.md)
+  frame_profiler.gd  times every frame, percentiles, the CSV, the saved cutting limits
+  profile_run.gd     the fixed script, the bursts, the report and its suggestion
 fighter/   the soldiers
   fighter_model.gd   body, joints, animation, severing, at each level of detail
   body_models.gd     the shapes of the body parts (LOD0, LOD1)
@@ -533,11 +613,13 @@ tools/     the texture generator (optional)
 data/      all the combat numbers (from Step 1), the campaign (campaign.gd),
            your Armoury designs (designs.gd: slots, saving, loading),
            gear quality and parts (gear_quality.gd, gear_parts.gd)
-           the human body (human_anatomy.gd: parts, tissues, functions)
+           the human body (human_anatomy.gd: parts, tissues, functions),
+           how injuries heal (healing_data.gd)
            and the levels of detail (lod_rules.gd)
 combat/    the rules engine (from Step 1); field_battle.gd moves the armies;
            design_rater.gd prices Armoury designs with practice duels;
-           gear.gd is everything about one item (points, wear, cover, sharpness)
+           gear.gd is everything about one item (points, wear, cover, sharpness);
+           company.gd is the campaign's company (survivors, stores, smithy jobs)
 ui/        the Step 1 text simulator screen, the F11 full-screen key, and the
            saved Options (game_settings.gd)
 export_presets.cfg  the Windows .exe settings (and a Linux build used for tests)
@@ -545,33 +627,38 @@ icon.png, icon.ico  the game icon (made by tools/make_icon.py)
 tests/     automatic checks (optional, see below)
 docs/      the rules guide (COMBAT_RULES.md), the body model (BODY_MODEL.md),
            the 3D model with its levels of detail (MODEL_LOD.md), injuries in 3D
-           and the cutting rules (INJURIES_3D.md), the textures (TEXTURES.md)
+           and the cutting rules (INJURIES_3D.md), the textures (TEXTURES.md),
+           the profiling (PROFILING.md, with the build machine's reports in
+           PROFILE_RESULTS_CPU.txt and PROFILE_RESULTS_WINDOW.txt)
            and gear quality and wear
-           (GEAR_QUALITY.md, with the comparison in GEAR_GRADES.txt)
+           (GEAR_QUALITY.md, with the comparison in GEAR_GRADES.txt),
+           the company and the smithy (CAMPAIGN_COMPANY.md)
 ```
 
 ## Ideas for later
 
-Gear goes on with step 3, the workshop and the economy (proposed in
-`docs/GEAR_QUALITY.md`): the kit stays with a regiment between battles, a
-smithy sharpens, mends and forges between them, smiths have a skill that
-decides the quality, and metal is a resource (cheap copper, scarce tin for
-bronze, dear steel).
+Gear: the "two prices" idea (making a recruit's gear in the smithy instead
+of buying it with him), smiths' wages and selling the stores; and, since the
+survivors carry over, the campaign's pay could be lowered to keep it hard
+(see `docs/CAMPAIGN_COMPANY.md`).
 
 The full character model goes on in stages: 2. how injuries heal, worsen and
 scar over days; 3. life outside combat (work, needs, mood, relations: a
 carpenter who hurts their main hand takes lighter work, gets help, and comes
 back when it heals); 4. ideas for showing all that in 3D.
 
-The 3D model goes on in stages too: 4. profiling 1500 against 1500 (stages
-1-3, models and LOD, injuries and cutting, textures, are done).
+All four stages of the 3D model are done (models and LOD, injuries and
+cutting, textures, profiling 1500 against 1500). The profile found what to do
+next for speed: build the close-up models over several frames or ahead of
+time (each takes 20 to 30 ms, the stutter when the camera swoops in), and
+merge each close-up model's pieces into one mesh until something is cut off
+(16 close-up soldiers make about 2,300 draw calls). See `docs/PROFILING.md`.
 
 - Morale: today nobody runs away, so most of the losing side dies. Regiments
   that break and flee would make battles shorter and less bloody, and give
   generals something to plan for.
 - Orders before the battle: hold, flank, wait for the others.
 - Archers and horsemen.
-- A campaign where survivors carry over to the next battle and earn gold.
 
 ## Automatic checks (optional)
 
@@ -584,6 +671,7 @@ godot --headless --path . --script res://tests/body_tests.gd
 godot --headless --path . --script res://tests/lod_tests.gd
 godot --headless --path . --script res://tests/injury_tests.gd
 godot --headless --path . --script res://tests/texture_tests.gd
+godot --headless --path . --script res://tests/profile_smoke.gd
 godot --headless --path . --script res://tests/slicer_tests.gd
 godot --headless --path . --script res://tests/scene_smoke.gd
 godot --headless --path . --script res://tests/field_tests.gd
@@ -593,6 +681,10 @@ godot --headless --path . --script res://tests/armoury_smoke.gd
 godot --headless --path . --script res://tests/options_smoke.gd
 godot --headless --path . --script res://tests/gear_tests.gd
 godot --headless --path . --script res://tests/clothing_tests.gd
+godot --headless --path . --script res://tests/cloth_tests.gd
+godot --headless --path . --script res://tests/company_tests.gd
+godot --headless --path . --script res://tests/smithy_smoke.gd
+godot --headless --path . --script res://tests/campaign_run.gd
 godot --headless --path . --script res://tests/gear_grades.gd
 godot --headless --path . --script res://tests/price_designs.gd
 godot --headless --path . --script res://tests/campaign_check.gd
@@ -601,19 +693,26 @@ godot --headless --path . --script res://tests/price_units.gd
 
 They check the combat rules, the body model and the character sheet
 (`body_tests`: one lost finger changes only that hand, nerves, organs,
-teeth, saving, wounds from real fights, the sheet's buttons), the 3D model's
+teeth, saving, wounds from real fights, the sheet's buttons, and the course
+of injuries: an open fracture over months, infections with and without care,
+bleeding after a fight, wounds from a big battle under the camera), the 3D model's
 triangles at every level of detail against Dominika's tables (`lod_tests`,
 also that armour hides the body and fingers come off one by one), injuries in
 3D and the cutting rules (`injury_tests`: the spec's four trials, every rule
 and its ready-made variant, zooming out and back in, debris limits), the
 textures (`texture_tests`: the spec's field sizes, margins, the mask's
-smaller copies that keep skin as skin and metal as metal, memory), the slicer (that every cut keeps the volume and
+smaller copies that keep skin as skin and metal as metal, memory), the
+profiler (`profile_smoke`: a short 100 v 100 profile with every part of the
+script, four bursts with their limits, the report and the saved limits;
+`tests/profile_battle.gd` is the full 1500 v 1500 run, a few minutes, run
+it without `--headless` to measure the graphics card too, `-- write` saves the
+results in `docs/`), the slicer (that every cut keeps the volume and
 leaves closed, solid pieces), that duels and blade mode run, that the army
 simulation gives the same battle every time for the same seed (and how fast it
 runs with 1000 a side), and that a whole battle plays to the end, including
 that every limb the dice cut off a full-detail soldier is acted out in 3D,
 that the campaign can be played through (placing by clicks, fighting,
-results, unlocking), that the Armoury redresses the fighter, that its build sliders change the
+results, refunds, the reserve, reinforcing, a lost battle changing nothing), that the Armoury redresses the fighter, that its build sliders change the
 numbers, the body and the price, that it prices and saves
 designs and that they can be bought, placed and fought with in the campaign
 and the duel (`armoury_smoke`, it uses its own save file, never your designs),
@@ -624,7 +723,13 @@ broken blades and shields, sharpness, and that detailed and quick fights wear
 gear by about the same amount), the clothes (`clothing_tests`: every piece
 has numbers, wear parts, a slot, a look and its textures, the layers are in
 order, ordinary soldiers look exactly as before, old designs get their
-tunic and trousers, the Armoury's tabs), the 72 gear versions side by side
+tunic and trousers, the Armoury's tabs), the hanging cloth (`cloth_tests`:
+triangles, which skirts are left out, that a cloak stays behind the legs and
+out of the ground, that a skirt follows the knees, the crowd's meshes), the company (`company_tests`:
+soldier records, healing and who goes home, what a won battle does,
+mending, sharpening, making, the stores, metal, smiths, saving), the smithy's
+buttons (`smithy_smoke`), a whole campaign with one company (`campaign_run`,
+about half a minute), the 72 gear versions side by side
 (`gear_grades`, about two minutes; `-- write` saves `docs/GEAR_GRADES.txt`),
 how the Armoury's prices compare with the shop (`price_designs`, add `-- field`
 for the real-battle check, about ten minutes), that every campaign battle can be won with its gold

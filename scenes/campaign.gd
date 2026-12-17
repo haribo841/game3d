@@ -1,10 +1,13 @@
 extends "res://scenes/battle.gd"
 ## Step 4: the autobattler campaign.
 ##
-## Pick a battle, buy regiments with the gold you are given, place them on your
-## side of the field, press Fight and watch the dice decide. Win to unlock the
-## next battle (and earn a medal for how many of your soldiers are still
-## standing); lose, change your army and try again.
+## Your company goes from battle to battle (combat/company.gd): before each
+## battle you are paid its gold, buy regiments, fill up the old ones, let the
+## smithy mend their gear (scenes/smithy.gd), place them on your side of the
+## field, press Fight and watch the dice decide. Win to go on to the next
+## battle with your survivors and their gear as the battle left them (and a
+## medal for how many are still standing); lose, and you try the same battle
+## again with the company as it was before it.
 ##
 ## The battle itself is the Step 3 battle scene (this script extends it), so
 ## soldiers near the camera are still drawn in full and sliced.
@@ -18,13 +21,17 @@ const FIELD_HALF := Vector2(52.0, 58.0)    # size of the field around both armie
 
 var phase := Phase.LEVELS
 var level := 0
-var placed: Array = []                     # your regiments: [{type, centre, seed}]
-var held = null                            # regiment in hand: {type, seed, from_centre} or null
-var gold_left := 0
+var placed: Array = []                     # your regiments on the field: [{type, centre, seed, count, reg}]
+var held = null                            # regiment in hand: {type, seed, from_centre, reg (id, -1 = a new one)} or null
+var gold_left := 0                         # the company's gold (kept in step with company.gold)
+var company: Company
+var last_report := {}                      # what the last won battle did to your company
+var _fight_snapshot := {}                  # the company as it went into this battle (for "Watch again")
+var _owners: Array = []                    # who is who in the battle being fought (Company.build)
+var _committed := false                    # the battle's result is already written into the company
 var attempt := 0
 var unlocked := 1                          # how many battles are open
 var medals := {}                           # level -> 1 bronze, 2 silver, 3 gold
-var saved_plans := {}                      # level -> [[type, x, z, seed], ...]
 var save_enabled := true                   # tests switch this off
 var last_medal := 0
 var _next_seed := 1
@@ -41,8 +48,10 @@ var levels_box: VBoxContainer
 var shop_panel: PanelContainer
 var gold_label: Label
 var shop_buttons := {}                     # unit type or design key -> Button
-var shop_tabs: Array = []                  # the two tab buttons
-var shop_pages: Array = []                 # the two lists (regiments, your designs)
+var shop_tabs: Array = []                  # the three tab buttons
+var shop_pages: Array = []                 # the three lists (regiments, your designs, your company)
+var res_label: Label                       # metal and smith hours
+var company_box: VBoxContainer             # the company tab's list (rebuilt as it changes)
 var plan_info_panel: PanelContainer
 var plan_info: RichTextLabel
 var plan_bar: PanelContainer
@@ -50,6 +59,7 @@ var fight_button: Button
 var result_panel: PanelContainer
 var result_label: RichTextLabel
 var next_button: Button
+var change_button: Button
 var top_box: Control
 
 
@@ -58,6 +68,7 @@ func _ready() -> void:
 	side_names = ["You", "Enemy"]
 	seed_value = 1
 	_load_progress()
+	_load_company()
 	_setup_world()
 	_build_ui()
 	_build_campaign_ui()
@@ -70,7 +81,7 @@ func _ready() -> void:
 		var lvl := Designs.resume_level
 		Designs.resume_level = -1
 		start_plan(lvl)
-		show_shop_tab(1)
+		show_shop_tab(2)
 	else:
 		show_levels()
 
@@ -92,16 +103,20 @@ func show_levels() -> void:
 	_show_phase_ui()
 
 
-## Planning: buy and place regiments for battle `n`.
-func start_plan(n: int) -> void:
-	level = clampi(n, 0, Campaign.LEVELS.size() - 1)
-	placed = []
-	for e in saved_plans.get(level, []):
-		if Campaign.has_unit(e[0]):
-			placed.append({"type": e[0], "centre": Vector2(e[1], e[2]), "seed": int(e[3])})
+## Planning the company's next battle (only the next one can be fought: the
+## company has already won the ones before it). n is kept for the tests and
+## the battle list; it always opens the company's next battle.
+func start_plan(n: int = -1) -> void:
+	if company.finished():
+		show_levels()
+		return
+	level = company.level
+	if n >= 0 and n != level:
+		push_warning("battle %d is not the company's next battle (%d)" % [n + 1, level + 1])
+	company.begin_break()
 	_next_seed = 1
-	for o in placed:
-		_next_seed = maxi(_next_seed, int(o["seed"]) + 1)
+	for r in company.regiments:
+		_next_seed = maxi(_next_seed, int(r["seed"]) - 500 - level * 1000 + 1)
 	attempt = 0
 	_enter_plan()
 	cam.follow = Callable()
@@ -119,15 +134,22 @@ func back_to_plan() -> void:
 
 func _enter_plan() -> void:
 	phase = Phase.PLAN
+	if held != null:
+		_cancel_held()
 	held = null
 	paused = false
-	gold_left = int(Campaign.LEVELS[level]["gold"]) - Campaign.cost_of(placed)
-	if gold_left < 0:
-		# Prices changed since this army was saved: start afresh.
-		placed = []
-		gold_left = int(Campaign.LEVELS[level]["gold"])
+	_sync()
 	_build_preview()
 	_show_phase_ui()
+
+
+## Brings `placed` and gold_left in step with the company.
+func _sync() -> void:
+	placed = []
+	for r in company.placed():
+		placed.append({"type": r["key"], "centre": r["centre"], "seed": r["seed"],
+				"count": r["soldiers"].size(), "reg": int(r["id"])})
+	gold_left = company.gold
 
 
 ## Fight with the army on the field. new_attempt = false replays the last battle.
@@ -136,9 +158,14 @@ func start_fight(new_attempt := true) -> void:
 		return
 	if new_attempt:
 		attempt += 1
+		if held != null:
+			_cancel_held()
+		_fight_snapshot = company.to_dict()
+		_committed = false
+		last_report = {}
+		_save_plan()
 	held = null
 	seed_value = 1000 + level * 977 + attempt * 31
-	_save_plan()
 	phase = Phase.FIGHT
 	_clear()
 	UnitFactory._next_id = 1
@@ -155,7 +182,13 @@ func start_battle() -> void:
 
 
 func _make_armies() -> Dictionary:
-	var mine := Campaign.build(placed, 0)
+	# A battle is fought by the company as it went into it (so "Watch again"
+	# after a win shows the same soldiers); planning shows the company now.
+	var who := company
+	if phase == Phase.FIGHT and not _fight_snapshot.is_empty():
+		who = Company.from_dict(_fight_snapshot)
+	var mine := who.build(0)
+	_owners = mine["owners"]
 	var theirs := Campaign.build(Campaign.enemy_regiments(level), 1)
 	return {"armies": [mine["soldiers"], theirs["soldiers"]], "plan": {0: mine["plan"], 1: theirs["plan"]}}
 
@@ -196,10 +229,19 @@ func _show_result() -> void:
 			mine += 1
 	var standing := float(c[0][0]) / maxf(1.0, mine)
 	last_medal = 0
+	var replay := _committed
 	if won:
 		last_medal = 3 if standing >= 0.6 else (2 if standing >= 0.35 else 1)
-		unlocked = maxi(unlocked, mini(level + 2, Campaign.LEVELS.size()))
-		medals[level] = maxi(int(medals.get(level, 0)), last_medal)
+		if not _committed:
+			var enemies: Array = []
+			for s in fb.soldiers:
+				if s.side == 1:
+					enemies.append(s)
+			last_report = company.after_battle(_owners, enemies)
+			_committed = true
+			_save_plan()
+			medals[level] = maxi(int(medals.get(level, 0)), last_medal)
+		unlocked = mini(company.level + 1, Campaign.LEVELS.size())
 		_save_progress()
 	var lv: Dictionary = Campaign.LEVELS[level]
 	var t := "[center]"
@@ -218,12 +260,49 @@ func _show_result() -> void:
 	t += "Battle %d, %s, over after %d:%02d.\n" % [level + 1, lv["name"], int(fb.time) / 60, int(fb.time) % 60]
 	t += "[color=#e0644a]Your army[/color]: %d standing, %d down, %d dead.\n" % [c[0][0], c[0][1], c[0][2]]
 	t += "[color=#6f93e0]Enemy[/color]: %d standing, %d down, %d dead.\n" % [c[1][0], c[1][1], c[1][2]]
-	t += "[color=#8a8072]%d limbs cut off, %d heads.[/color][/center]" % [fb.resolver.stats["severed"], fb.resolver.stats["decapitations"]]
+	t += "[color=#8a8072]%d limbs cut off, %d heads.[/color]\n" % [fb.resolver.stats["severed"], fb.resolver.stats["decapitations"]]
+	if replay:
+		t += "[color=#8a8072](Watching again: your company already went on from this battle.)[/color]\n"
+	elif won:
+		t += _report_text(last_report)
+	else:
+		t += "[color=#8a8072]Nothing is lost: you fight this battle again with your company as it was.[/color]\n"
+	t += "[/center]"
 	result_label.text = t
-	next_button.visible = won and level + 1 < Campaign.LEVELS.size()
+	next_button.visible = (won or replay) and not company.finished()
+	change_button.visible = not (won or replay)
 	result_panel.visible = true
-	if won and level + 1 >= Campaign.LEVELS.size():
+	if won and company.finished():
 		_log("[color=#e0a44a]You have won the whole campaign![/color]")
+
+
+## What a won battle did to the company, for the result screen.
+func _report_text(r: Dictionary) -> String:
+	if r.is_empty():
+		return ""
+	var t := "[color=#e0a44a]Your company:[/color] %d go on" % r["survivors"]
+	if r["healed"] > 0:
+		t += " (%d wounded, they heal before the next battle)" % r["healed"]
+	t += ", %d fell" % r["dead"]
+	if r["home"] > 0:
+		t += ", %d too badly hurt to fight go home" % r["home"]
+	t += ".\n"
+	var bits: Array[String] = []
+	if r["to_stores"] > 0:
+		bits.append("%d pieces of gear of the fallen go to the stores" % r["to_stores"])
+	if r["scrapped"] > 0:
+		bits.append("%d broken weapons are melted down" % r["scrapped"])
+	var loot: Array[String] = []
+	for m in r["loot"]:
+		if float(r["loot"][m]) >= 1.0:
+			loot.append("%d kg %s" % [int(r["loot"][m]), m])
+	if not loot.is_empty():
+		bits.append("the enemy's gear gives " + ", ".join(loot))
+	if not bits.is_empty():
+		t += "[color=#8a8072]" + "; ".join(bits) + ".[/color]\n"
+	if not r["gone_regiments"].is_empty():
+		t += "[color=#e0644a]Lost to the last man: %s.[/color]\n" % ", ".join(r["gone_regiments"])
+	return t
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -320,7 +399,23 @@ func _ground_at(screen_pos: Vector2):
 func select_unit(type_id: String) -> void:
 	if held != null:
 		_cancel_held()
-	held = {"type": type_id, "seed": _take_seed(), "from_centre": null}
+	held = {"type": type_id, "seed": _take_seed(), "from_centre": null, "reg": -1}
+	_update_shop()
+
+
+## Picks up one of the company's regiments (from the reserve, or from where
+## it stands) to put it somewhere.
+func select_regiment(id: int) -> void:
+	if held != null:
+		_cancel_held()
+	var r := company.regiment(id)
+	if r.is_empty():
+		return
+	held = {"type": r["key"], "seed": r["seed"], "from_centre": r["centre"], "reg": id}
+	if r["centre"] != null:
+		r["centre"] = null
+		_sync()
+		_build_preview()
 	_update_shop()
 
 
@@ -329,29 +424,87 @@ func _take_seed() -> int:
 	return 500 + level * 1000 + _next_seed
 
 
-## Puts a regiment of type_id at centre c. Returns false if it doesn't fit or
-## costs more than the gold left. (The clicks use this; so do the tests.)
+## Buys a new regiment of type_id and puts it at centre c. Returns false if it
+## doesn't fit or costs more than the gold left. (The clicks use this; so do
+## the tests.)
 func place(type_id: String, c: Vector2, looks_seed := -1) -> bool:
 	var cost: int = Campaign.unit(type_id)["cost"]
-	if cost > gold_left or not Campaign.fits(type_id, c, placed):
+	if cost > company.gold or not Campaign.fits(type_id, c, placed):
 		return false
-	placed.append({"type": type_id, "centre": c, "seed": looks_seed if looks_seed >= 0 else _take_seed()})
-	gold_left -= cost
+	if company.recruit(type_id, c, looks_seed if looks_seed >= 0 else _take_seed()).is_empty():
+		return false
+	_sync()
 	_build_preview()
 	return true
 
 
-## Sends regiment k home: its gold comes back.
+## Puts one of the company's regiments at centre c.
+func place_regiment(id: int, c: Vector2) -> bool:
+	var r := company.regiment(id)
+	if r.is_empty():
+		return false
+	r["centre"] = null
+	_sync()
+	if not Campaign.fits(r["key"], c, placed, -1, r["soldiers"].size()):
+		return false
+	r["centre"] = c
+	_sync()
+	_build_preview()
+	return true
+
+
+## Sends placed regiment k away: a new one goes home and its gold comes back,
+## one that has fought before waits in the reserve.
 func remove(k: int) -> void:
-	gold_left += int(Campaign.unit(placed[k]["type"])["cost"])
-	placed.remove_at(k)
+	var r := company.regiment(int(placed[k]["reg"]))
+	if not r.is_empty():
+		company.send_home(r)
+	_sync()
 	_build_preview()
 
 
 func clear_army() -> void:
 	held = null
-	placed = []
-	gold_left = int(Campaign.LEVELS[level]["gold"])
+	for r in company.placed():
+		company.send_home(r)
+	_sync()
+	_build_preview()
+
+
+## Puts every regiment of the company in rows across your zone, front rows
+## first; those that don't fit wait in the reserve.
+func line_up_all() -> void:
+	if held != null:
+		_cancel_held()
+	held = null
+	var entries: Array = []
+	for r in company.regiments:
+		entries.append({"type": r["key"], "count": r["soldiers"].size(), "id": int(r["id"])})
+	var ok: Array = []
+	for o in Campaign.line_up(entries):
+		var r := company.regiment(int(o["id"]))
+		if Campaign.fits(o["type"], o["centre"], ok, -1, int(o["count"])):
+			ok.append(o)
+			r["centre"] = o["centre"]
+		else:
+			r["centre"] = null
+	_sync()
+	_build_preview()
+
+
+## Fills a regiment up with new recruits.
+func reinforce(id: int) -> void:
+	var r := company.regiment(id)
+	if r.is_empty() or company.reinforce(r) == 0:
+		return
+	# A bigger regiment may no longer fit where it stood.
+	if r["centre"] != null:
+		var c: Vector2 = r["centre"]
+		r["centre"] = null
+		_sync()
+		if Campaign.fits(r["key"], c, placed, -1, r["soldiers"].size()):
+			r["centre"] = c
+	_sync()
 	_build_preview()
 
 
@@ -361,20 +514,22 @@ func _left_click(screen_pos: Vector2) -> void:
 		return
 	if held != null:
 		var t: String = held["type"]
+		if int(held["reg"]) >= 0:
+			if place_regiment(int(held["reg"]), g):
+				held = null
+				_update_shop()
+			return
 		if place(t, g, int(held["seed"])):
-			var moved = held["from_centre"] != null
 			held = null
 			# Keep buying the same unit while there is gold for it.
-			if not moved and gold_left >= int(Campaign.unit(t)["cost"]):
-				held = {"type": t, "seed": _take_seed(), "from_centre": null}
+			if gold_left >= int(Campaign.unit(t)["cost"]):
+				held = {"type": t, "seed": _take_seed(), "from_centre": null, "reg": -1}
 			_update_shop()
 		return
 	var k := Campaign.regiment_at(g, placed)
 	if k >= 0:
 		# Pick it up to move it.
-		var o: Dictionary = placed[k]
-		held = {"type": o["type"], "seed": o["seed"], "from_centre": o["centre"]}
-		remove(k)
+		select_regiment(int(placed[k]["reg"]))
 
 
 func _right_click(screen_pos: Vector2) -> void:
@@ -389,12 +544,13 @@ func _right_click(screen_pos: Vector2) -> void:
 		remove(k)
 
 
-## Drops what is in hand: a moved regiment goes back where it was.
+## Drops what is in hand: a moved regiment goes back where it was (or to
+## the reserve, if it came from there).
 func _cancel_held() -> void:
 	var h = held
 	held = null
-	if h != null and h["from_centre"] != null:
-		if not place(h["type"], h["from_centre"], int(h["seed"])):
+	if h != null and int(h["reg"]) >= 0 and h["from_centre"] != null:
+		if not place_regiment(int(h["reg"]), h["from_centre"]):
 			_update_shop()
 	else:
 		_update_shop()
@@ -446,8 +602,14 @@ func _update_ghost() -> void:
 	if g == null:
 		return
 	var t: String = held["type"]
-	var fp := Campaign.footprint(t)
-	var ok: bool = Campaign.fits(t, g, placed) and int(Campaign.unit(t)["cost"]) <= gold_left
+	var n := -1
+	var ok := false
+	if int(held["reg"]) >= 0:
+		n = company.regiment(int(held["reg"]))["soldiers"].size()
+		ok = Campaign.fits(t, g, placed, -1, n)
+	else:
+		ok = Campaign.fits(t, g, placed) and int(Campaign.unit(t)["cost"]) <= gold_left
+	var fp := Campaign.footprint(t, n)
 	_ghost.visible = true
 	_ghost.position = Vector3(g.x, 0.06, g.y)
 	_ghost.scale = Vector3(fp.x, 1.0, fp.y)
@@ -465,7 +627,7 @@ func _rebuild_labels() -> void:
 		for o in lists[side]:
 			var u: Dictionary = Campaign.unit(o["type"])
 			var l := Label.new()
-			l.text = "%s\n%d" % [u["name"], u["count"]]
+			l.text = "%s\n%d" % [u.get("name", o["type"]), int(o.get("count", u.get("count", 0)))]
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			l.add_theme_font_size_override("font_size", 12)
 			l.add_theme_constant_override("line_spacing", -4)
@@ -496,6 +658,8 @@ func _update_labels() -> void:
 # ============================================================ saving
 
 func _load_progress() -> void:
+	if not save_enabled:
+		return
 	var cf := ConfigFile.new()
 	if cf.load(SAVE_PATH) != OK:
 		return
@@ -504,10 +668,6 @@ func _load_progress() -> void:
 	if m is Dictionary:
 		for k in m:
 			medals[int(k)] = int(m[k])
-	var p = cf.get_value("progress", "plans", {})
-	if p is Dictionary:
-		for k in p:
-			saved_plans[int(k)] = p[k]
 
 
 func _save_progress() -> void:
@@ -516,23 +676,36 @@ func _save_progress() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("progress", "unlocked", unlocked)
 	cf.set_value("progress", "medals", medals)
-	cf.set_value("progress", "plans", saved_plans)
 	cf.save(SAVE_PATH)
 
 
+## The company (where the regiments stand is kept in it).
 func _save_plan() -> void:
-	var list: Array = []
-	for o in placed:
-		var c: Vector2 = o["centre"]
-		list.append([o["type"], c.x, c.y, int(o["seed"])])
-	saved_plans[level] = list
-	_save_progress()
+	if save_enabled:
+		company.save()
+
+
+## The company you are playing: the one in memory (back from the smithy or
+## the Armoury), else the saved one, else a new one. A campaign saved before
+## companies existed carries on at its furthest battle, with no survivors.
+func _load_company() -> void:
+	company = Company.current
+	if company != null:
+		company.check_keys()
+	if company == null and save_enabled:
+		company = Company.load_saved()
+	if company == null:
+		company = Company.fresh(unlocked - 1)
+	Company.current = company
+	unlocked = mini(company.level + 1, Campaign.LEVELS.size())
 
 
 func reset_progress() -> void:
 	unlocked = 1
 	medals = {}
-	saved_plans = {}
+	company = Company.fresh(0)
+	Company.current = company
+	_save_plan()
 	_save_progress()
 	_fill_levels()
 
@@ -577,9 +750,13 @@ func _build_campaign_ui() -> void:
 	gold_label = _label(col, "", TEXT, 15)
 	var tabs := HBoxContainer.new()
 	col.add_child(tabs)
+	res_label = _label(col, "", DIM, 12)
+	res_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	res_label.custom_minimum_size = Vector2(290, 0)
 	shop_tabs = [_button(tabs, "Regiments", show_shop_tab.bind(0)),
-			_button(tabs, "Your designs (%d)" % Designs.all().size(), show_shop_tab.bind(1))]
-	for k in 2:
+			_button(tabs, "Designs (%d)" % Designs.all().size(), show_shop_tab.bind(1)),
+			_button(tabs, "Company", show_shop_tab.bind(2))]
+	for k in 3:
 		var page := VBoxContainer.new()
 		page.add_theme_constant_override("separation", 4)
 		col.add_child(page)
@@ -597,6 +774,21 @@ func _build_campaign_ui() -> void:
 	none.add_theme_color_override("font_color", TEXT if Designs.all().is_empty() else DIM)
 	shop_pages[1].add_child(none)
 	_button(shop_pages[1], "Open the Armoury", open_armoury)
+	var ch := Label.new()
+	ch.text = "Your regiments that have fought. Click one to place it (or move it); right-click a placed one to send it to the reserve. Fill up a regiment with new recruits, or mend their gear in the smithy."
+	ch.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ch.custom_minimum_size = Vector2(290, 0)
+	ch.add_theme_font_size_override("font_size", 11)
+	ch.add_theme_color_override("font_color", DIM)
+	shop_pages[2].add_child(ch)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(296, 300)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	shop_pages[2].add_child(scroll)
+	company_box = VBoxContainer.new()
+	company_box.add_theme_constant_override("separation", 3)
+	scroll.add_child(company_box)
+	_button(shop_pages[2], "Open the smithy", open_smithy)
 	show_shop_tab(0)
 
 	# What this battle is about, along the top.
@@ -616,13 +808,13 @@ func _build_campaign_ui() -> void:
 	# Buttons while planning.
 	plan_bar = _panel()
 	plan_bar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	plan_bar.position = Vector2(-530, -150)
-	plan_bar.custom_minimum_size = Vector2(520, 0)
+	plan_bar.position = Vector2(-680, -150)
+	plan_bar.custom_minimum_size = Vector2(670, 0)
 	add_child(plan_bar)
 	var pc := VBoxContainer.new()
 	plan_bar.add_child(pc)
 	var help := Label.new()
-	help.text = "Click a unit on the left, then click inside the yellow box to place it.\nClick a placed regiment to move it, right-click to send it home.\nWASD or middle-drag move the camera, right-drag turns it, wheel zooms."
+	help.text = "Click a unit on the left, then click inside the yellow box to place it.\nClick a placed regiment to move it, right-click to send it away (new ones are refunded).\nWASD or middle-drag move the camera, right-drag turns it, wheel zooms."
 	help.add_theme_font_size_override("font_size", 12)
 	help.add_theme_color_override("font_color", DIM)
 	pc.add_child(help)
@@ -630,7 +822,9 @@ func _build_campaign_ui() -> void:
 	pc.add_child(row)
 	fight_button = _button(row, "  Fight!  ", start_fight)
 	fight_button.add_theme_font_size_override("font_size", 20)
-	_button(row, "Clear army", clear_army)
+	_button(row, "Line up", line_up_all).tooltip_text = "Put all your regiments in rows across the yellow box (those that don't fit wait in the reserve)."
+	_button(row, "Clear army", clear_army).tooltip_text = "New regiments go home (gold back), the others wait in the reserve."
+	_button(row, "Smithy", open_smithy).tooltip_text = "Mend, sharpen and make gear between battles."
 	_button(row, "Armoury", open_armoury).tooltip_text = "Design your own regiments (your army here is kept)."
 	_button(row, "All battles", show_levels)
 	_button(row, "Menu", _to_menu)
@@ -652,8 +846,8 @@ func _build_campaign_ui() -> void:
 	var rr := HBoxContainer.new()
 	rr.alignment = BoxContainer.ALIGNMENT_CENTER
 	rc.add_child(rr)
-	next_button = _button(rr, "Next battle", func() -> void: start_plan(level + 1))
-	_button(rr, "Change army", back_to_plan)
+	next_button = _button(rr, "Next battle", func() -> void: start_plan())
+	change_button = _button(rr, "Change army", back_to_plan)
 	_button(rr, "Watch again", func() -> void: start_fight(false))
 	_button(rr, "All battles", show_levels)
 	_button(rr, "Close", func() -> void: result_panel.visible = false)
@@ -686,22 +880,82 @@ func show_shop_tab(k: int) -> void:
 	for i in shop_pages.size():
 		(shop_pages[i] as Control).visible = i == k
 		(shop_tabs[i] as Button).modulate = GOLD if i == k else Color.WHITE
+	if k == 2:
+		_fill_company()
 	shop_panel.reset_size()
+
+
+## The company tab: one line per regiment that has fought (or was bought
+## for this battle), with its strength and the state of its gear.
+func _fill_company() -> void:
+	if company_box == null:
+		return
+	for c in company_box.get_children():
+		c.queue_free()
+	if company.regiments.is_empty():
+		var l := Label.new()
+		l.text = "Nobody yet: buy regiments in the first tab. Those who survive a battle stay in your company."
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(280, 0)
+		l.add_theme_font_size_override("font_size", 12)
+		l.add_theme_color_override("font_color", TEXT)
+		company_box.add_child(l)
+		return
+	for r in company.regiments:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 3)
+		company_box.add_child(row)
+		var b := Button.new()
+		var where := "new" if r.get("new", false) else ("on the field" if r["centre"] != null else "reserve")
+		b.text = "%s: %s" % [company.name_of(r), company.summary(r)]
+		b.tooltip_text = "%s (%s). Click to place or move it." % [company.name_of(r), where]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.clip_text = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(196, 0)
+		b.add_theme_font_size_override("font_size", 12)
+		b.modulate = GOLD if (held != null and int(held["reg"]) == int(r["id"])) else (DIM if r["centre"] == null else Color.WHITE)
+		b.pressed.connect(select_regiment.bind(int(r["id"])))
+		row.add_child(b)
+		var cost := company.reinforce_cost(r)
+		if company.missing(r) > 0:
+			var f := Button.new()
+			f.text = "+%d: %dg" % [company.missing(r), cost]
+			f.tooltip_text = "Fill the regiment up with %d new recruits (with new gear) for %d gold." % [company.missing(r), cost]
+			f.focus_mode = Control.FOCUS_NONE
+			f.add_theme_font_size_override("font_size", 12)
+			f.disabled = cost > company.gold
+			f.pressed.connect(reinforce.bind(int(r["id"])))
+			row.add_child(f)
 
 
 ## Opens the Armoury; its Back button comes back to this battle's planning.
 func open_armoury() -> void:
+	if held != null:
+		_cancel_held()
 	_save_plan()
+	Company.current = company
 	Designs.resume_level = level
 	get_tree().change_scene_to_file("res://scenes/armoury.tscn")
 
 
+## Opens the smithy; its Back button comes back to this battle's planning.
+func open_smithy() -> void:
+	if held != null:
+		_cancel_held()
+	_save_plan()
+	Company.current = company
+	Designs.resume_level = level
+	get_tree().change_scene_to_file("res://scenes/smithy.tscn")
+
+
 func _fill_levels() -> void:
 	for c in levels_box.get_children():
+		levels_box.remove_child(c)
 		c.queue_free()
 	_label(levels_box, "Campaign", GOLD, 26)
 	var sub := Label.new()
-	sub.text = "Eight battles. For each one you get gold to buy regiments, then you place them and watch.\nWin to open the next battle. Keep more of your soldiers standing for a better medal."
+	sub.text = "Eight battles, one after another, fought by one company. Each battle pays its gold: buy regiments,\nplace them and watch. Those who survive go on to the next battle with their wounds and their gear,\nand between battles the smithy mends it. Keep more soldiers standing for a better medal."
 	sub.add_theme_color_override("font_color", TEXT)
 	sub.add_theme_font_size_override("font_size", 13)
 	levels_box.add_child(sub)
@@ -715,7 +969,8 @@ func _fill_levels() -> void:
 		b.custom_minimum_size = Vector2(270, 34)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_NONE
-		b.disabled = n >= unlocked
+		# Only the company's next battle can be fought; the ones before it are won.
+		b.disabled = n != company.level
 		b.pressed.connect(start_plan.bind(n))
 		row.add_child(b)
 		var enemies := 0
@@ -726,24 +981,41 @@ func _fill_levels() -> void:
 		info.fit_content = true
 		info.custom_minimum_size = Vector2(340, 0)
 		info.add_theme_font_size_override("normal_font_size", 13)
-		info.add_theme_color_override("default_color", DIM if n >= unlocked else TEXT)
+		info.add_theme_color_override("default_color", DIM if n > company.level else TEXT)
 		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var medal := int(medals.get(n, 0))
-		var m_text := "locked" if n >= unlocked else ("[color=%s]%s medal[/color]" % [MEDAL_COLOURS[medal], MEDAL_NAMES[medal]] if medal > 0 else "not won yet")
-		info.text = "%d enemies, %d gold.  %s" % [enemies, lv["gold"], m_text]
+		var m_text := "not yet"
+		if n < company.level:
+			m_text = "[color=%s]%s medal[/color]" % [MEDAL_COLOURS[medal], MEDAL_NAMES[medal]] if medal > 0 else "won"
+		elif n == company.level:
+			m_text = "[color=#e0a44a]your company's next battle[/color]"
+		info.text = "%d enemies, pays %d gold.  %s" % [enemies, lv["gold"], m_text]
 		row.add_child(info)
+	if company.finished():
+		_label(levels_box, "You have won the whole campaign. Start over for a new company.", GOLD, 15)
+	elif company.level > 0:
+		var t := "Your company: %d soldiers in %d regiments, %d gold, %d pieces of spare gear." % [
+				_company_soldiers(), company.regiments.size(), company.gold, company.stores.size()]
+		_label(levels_box, t, DIM, 13)
 	var bottom := HBoxContainer.new()
 	levels_box.add_child(bottom)
 	_button(bottom, "Menu", _to_menu)
 	var again := _button(bottom, "Start over", func() -> void: pass)
-	# Two clicks, so nobody wipes their medals by accident.
+	# Two clicks, so nobody wipes their company by accident.
 	for cn in again.pressed.get_connections():
 		again.pressed.disconnect(cn["callable"])
 	again.pressed.connect(func() -> void:
 		if again.text == "Start over":
-			again.text = "Click again to forget all medals"
+			again.text = "Click again to forget your company and medals"
 		else:
 			reset_progress())
+
+
+func _company_soldiers() -> int:
+	var n := 0
+	for r in company.regiments:
+		n += r["soldiers"].size()
+	return n
 
 
 func _show_phase_ui() -> void:
@@ -771,20 +1043,32 @@ func _update_shop() -> void:
 	if gold_label == null or phase != Phase.PLAN:
 		return
 	var lv: Dictionary = Campaign.LEVELS[level]
-	gold_label.text = "Gold: %d of %d" % [gold_left, lv["gold"]]
+	gold_left = company.gold
+	gold_label.text = "Gold: %d   (this battle paid %d)" % [gold_left, lv["gold"]]
+	res_label.text = "Metal: %s.\nSmiths: %d of %d hours left before this battle." % [
+			company.metal_text(), int(round(company.hours_left())), int(round(company.hours_total()))]
 	for t in shop_buttons:
 		var b: Button = shop_buttons[t]
 		var can := int(Campaign.unit(t)["cost"]) <= gold_left
-		b.disabled = not can and not (held != null and held["type"] == t)
-		b.modulate = GOLD if (held != null and held["type"] == t) else Color.WHITE
+		var holding: bool = held != null and int(held["reg"]) < 0 and held["type"] == t
+		b.disabled = not can and not holding
+		b.modulate = GOLD if holding else Color.WHITE
 	var mine := 0
 	for o in placed:
-		mine += int(Campaign.unit(o["type"])["count"])
+		mine += int(o.get("count", 0))
+	var waiting := 0
+	for r in company.reserve():
+		waiting += r["soldiers"].size()
 	var enemies := 0
 	var kinds := {}
 	for e in lv["enemy"]:
 		enemies += int(Campaign.UNITS[e[0]]["count"])
 		kinds[Campaign.UNITS[e[0]]["name"]] = true
-	plan_info.text = "[color=#e0a44a][b]Battle %d: %s[/b][/color]\n%s\n[color=#6f93e0]Enemy[/color]: %d soldiers (%s).   [color=#e0644a]You[/color]: %d soldiers in %d regiments." % [
-			level + 1, lv["name"], lv["text"], enemies, ", ".join(kinds.keys()).to_lower(), mine, placed.size()]
+	var you := "%d soldiers in %d regiments" % [mine, placed.size()]
+	if waiting > 0:
+		you += " (%d more in the reserve)" % waiting
+	plan_info.text = "[color=#e0a44a][b]Battle %d: %s[/b][/color]\n%s\n[color=#6f93e0]Enemy[/color]: %d soldiers (%s).   [color=#e0644a]You[/color]: %s." % [
+			level + 1, lv["name"], lv["text"], enemies, ", ".join(kinds.keys()).to_lower(), you]
 	fight_button.disabled = placed.is_empty()
+	if shop_pages.size() > 2 and (shop_pages[2] as Control).visible:
+		_fill_company()

@@ -71,6 +71,12 @@ var _flash := {}
 var severs_detail := 0               # limbs the dice cut off soldiers drawn in full...
 var severs_cut := 0                  # ...and how many of those were acted out in 3D (cut live or at the joint)
 var cuts: CutQueue                   # Dominika's cutting rules: which cuts are made live
+var profile: ProfileRun = null       # the 1500 v 1500 profile run (stage 4), while it runs
+var prof: FrameProfiler = null       # ...and its frame clock
+var last_profile: ProfileRun = null  # the last finished run (its numbers stay until the next battle)
+var profile_panel: PanelContainer
+var profile_label: RichTextLabel
+var profile_use: Button
 
 var log_label: RichTextLabel
 var red_label: Label
@@ -100,6 +106,10 @@ func _ready() -> void:
 	_setup_world()
 	_build_ui()
 	start_battle()
+	# "-- --profile" on the command line: the stage 4 profile run straight away
+	# (godot --path . res://scenes/battle.tscn -- --profile).
+	if OS.get_cmdline_user_args().has("--profile"):
+		start_profile.call_deferred()
 
 
 ## The 3D view, camera, effects and slicer (everything but the battle itself).
@@ -122,7 +132,7 @@ func _setup_world() -> void:
 	slicer.max_shapes = 3
 	slicer.bake_asleep = true
 	slicer.cut_made.connect(effects.on_cut)
-	cuts = CutQueue.new(slicer)
+	cuts = _new_cut_queue()
 	cam = RtsCamera.new()
 	world.add_child(cam)
 	cam.make_current()
@@ -218,6 +228,7 @@ func _intro_text(armies: Array) -> String:
 
 
 func _clear() -> void:
+	_stop_profile()
 	for i in detail.keys():
 		_demote(i)
 	detail.clear()
@@ -230,7 +241,7 @@ func _clear() -> void:
 	pending.clear()
 	impacts.clear()
 	slicer.clear_chunks()
-	cuts = CutQueue.new(slicer)
+	cuts = _new_cut_queue()
 	effects.clear()
 	if crowd != null:
 		crowd.queue_free()
@@ -242,6 +253,7 @@ func _clear() -> void:
 
 
 func _exit_tree() -> void:
+	_stop_profile()
 	_release_battle()
 
 
@@ -256,17 +268,53 @@ func _release_battle() -> void:
 func _process(delta: float) -> void:
 	if fb == null:
 		return
+	if profile != null:
+		profile.tick(delta)
+		if profile.done():
+			_show_profile()
 	var dt := 0.0 if (paused or not running) else delta * speed
+	# The four kinds of work are timed apart for the profiler (stage 4).
+	var t0 := Time.get_ticks_usec()
+	var rules0 := fb.compute_usec
+	var cut0 := int(cuts.stats["cut"])
+	var variant0 := int(cuts.stats["variant"])
 	_advance(dt)
+	var t1 := Time.get_ticks_usec()
 	cuts.cam = cam
 	cuts.process()
+	var t2 := Time.get_ticks_usec()
+	# Cuts and dropped gear make new debris bodies: keep the 32 limit at once,
+	# not only at the next physics step.
+	if slicer.chunks.size() > slicer.max_active:
+		slicer.limit_active()
+	var t2b := Time.get_ticks_usec()
 	severs_cut = int(cuts.stats["sever_cut"]) + int(cuts.stats["sever_variant"]) + int(cuts.stats["sever_gone"])
 	crowd.frame(clock, alpha)
+	var t3 := Time.get_ticks_usec()
 	_detail_timer -= delta
 	if _detail_timer <= 0.0:
 		_detail_timer = LOD_EVERY
 		_update_detail()
+	var t4 := Time.get_ticks_usec()
 	_update_models(dt)
+	var t5 := Time.get_ticks_usec()
+	if prof != null:
+		var rules := fb.compute_usec - rules0
+		prof.add(FrameProfiler.RULES, rules)
+		prof.add(FrameProfiler.EVENTS, t1 - t0 - rules)
+		prof.add(FrameProfiler.CUTS, t2 - t1)
+		prof.add(FrameProfiler.CUT_PLAN, cuts.last_frame[CutQueue.PLAN_PART])
+		prof.add(FrameProfiler.CUT_LIVE, cuts.last_frame[CutQueue.CUT_PART])
+		prof.add(FrameProfiler.CUT_VARIANT, cuts.last_frame[CutQueue.VARIANT_PART])
+		prof.add(FrameProfiler.PHYSICS, t2b - t2)
+		prof.add(FrameProfiler.ANIM, (t3 - t2b) + (t5 - t4))
+		prof.add(FrameProfiler.MODELS, t4 - t3)
+		prof.set_count(FrameProfiler.C_LOD0, detail.size())
+		prof.set_count(FrameProfiler.C_DEBRIS, slicer.chunks.size())
+		prof.set_count(FrameProfiler.C_JOBS, cuts.jobs.size())
+		prof.set_count(FrameProfiler.C_BUDGET, cuts.budget_usec)
+		prof.count(FrameProfiler.C_CUT, int(cuts.stats["cut"]) - cut0)
+		prof.count(FrameProfiler.C_VARIANT, int(cuts.stats["variant"]) - variant0)
 	_update_auto(delta)
 	_hud_timer -= delta
 	if _hud_timer <= 0.0:
@@ -451,6 +499,8 @@ func _hit_model(ev: CombatEvent, def: FighterModel, dir: Vector3) -> void:
 	if ev.severed != "":
 		severs_detail += 1
 		cuts.sever(def, ev.severed, rec, ev.id)
+		if prof != null:
+			prof.count(FrameProfiler.C_SEVERS, 1)
 	def.set_hurt(BodyFunctions.combat_caps(ev.defender.body))
 
 
@@ -771,6 +821,110 @@ func _follow_at(screen_pos: Vector2) -> void:
 		cam.follow = Callable()
 
 
+# ============================================================ profiling (stage 4)
+
+## A cutting queue with the limits tuned on this PC (if the profiler saved some).
+func _new_cut_queue() -> CutQueue:
+	var q := CutQueue.new(slicer)
+	var lim := FrameProfiler.saved_limits()
+	q.rebuilds_per_frame = lim[0]
+	q.budget_usec = lim[1]
+	return q
+
+
+## The 1500 v 1500 profile run (ProfileRun): about two and a half minutes,
+## then the report.
+## (Tests pass a smaller size and quick = true for shorter parts.)
+func start_profile(size_index := ProfileRun.SIZE_INDEX, quick := false) -> void:
+	choices = [[size_index, 0], [size_index, 1]]
+	seed_value = ProfileRun.SEED
+	if seed_box != null:
+		seed_box.value = seed_value
+	setup_panel.visible = false
+	banner.visible = false
+	profile_panel.visible = false
+	start_battle()
+	following = -1
+	profile = ProfileRun.new(self)
+	if quick:
+		profile.quick()
+	profile.start()
+	prof = profile.prof
+
+
+func _stop_profile() -> void:
+	if last_profile != null and is_instance_valid(last_profile.prof):
+		last_profile.prof.queue_free()
+	last_profile = null
+	if profile == null:
+		return
+	profile.stop()
+	if is_instance_valid(profile.prof):
+		profile.prof.queue_free()
+	profile = null
+	prof = null
+
+
+func _show_profile() -> void:
+	var run := profile
+	run.stop()
+	last_profile = run
+	profile = null
+	prof = null
+	var paths: Array = run.saved_paths
+	profile_label.text = run.report_text
+	var where := ProjectSettings.globalize_path("user://profile")
+	profile_use.text = "Use %d solids, %.2f ms on this PC" % [run.suggestion[0], run.suggestion[1] / 1000.0]
+	profile_use.set_meta("limits", run.suggestion)
+	profile_panel.get_meta("where").text = "Saved in %s\n(%s and %s)" % [where, str(paths[0]).get_file(), str(paths[1]).get_file()]
+	profile_panel.visible = true
+
+
+func _build_profile_panel() -> void:
+	profile_panel = _panel()
+	profile_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	profile_panel.offset_left = 30
+	profile_panel.offset_top = 30
+	profile_panel.offset_right = -30
+	profile_panel.offset_bottom = -30
+	profile_panel.visible = false
+	add_child(profile_panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	profile_panel.add_child(col)
+	_label(col, "Profile of the 1500 v 1500 battle", GOLD, 18)
+	profile_label = RichTextLabel.new()
+	profile_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	profile_label.selection_enabled = true
+	var mono := SystemFont.new()
+	mono.font_names = PackedStringArray(["Consolas", "DejaVu Sans Mono", "Liberation Mono", "Courier New", "monospace"])
+	profile_label.add_theme_font_override("normal_font", mono)
+	profile_label.add_theme_font_size_override("normal_font_size", 12)
+	profile_label.add_theme_color_override("default_color", TEXT)
+	col.add_child(profile_label)
+	var where := Label.new()
+	where.add_theme_color_override("font_color", DIM)
+	where.add_theme_font_size_override("font_size", 12)
+	col.add_child(where)
+	profile_panel.set_meta("where", where)
+	var row := HBoxContainer.new()
+	col.add_child(row)
+	profile_use = _button(row, "Use the suggested limits on this PC", func() -> void:
+		var lim: Array = profile_use.get_meta("limits", [])
+		if lim.size() >= 2:
+			FrameProfiler.save_limits(lim[0], lim[1])
+			cuts.rebuilds_per_frame = lim[0]
+			cuts.budget_usec = lim[1]
+			profile_use.text = "Saved: %d solids, %.2f ms" % [lim[0], lim[1] / 1000.0])
+	_button(row, "Back to the spec's limits (2, 2 ms)", func() -> void:
+		FrameProfiler.forget_limits()
+		cuts.rebuilds_per_frame = CutQueue.REBUILDS_PER_FRAME
+		cuts.budget_usec = CutQueue.BUDGET_USEC)
+	_button(row, "Open the report folder", func() -> void:
+		OS.shell_open(ProjectSettings.globalize_path("user://profile")))
+	_button(row, "Close", func() -> void: profile_panel.visible = false)
+
+
 # ============================================================ UI
 
 func _build_ui() -> void:
@@ -861,6 +1015,7 @@ func _build_ui() -> void:
 
 	_build_setup()
 	_build_banner()
+	_build_profile_panel()
 
 
 func _build_setup() -> void:
@@ -916,6 +1071,14 @@ func _build_setup() -> void:
 		setup_panel.visible = false
 		start_battle())
 	_button(brow, "Close", func() -> void: setup_panel.visible = false)
+	var pnote := Label.new()
+	pnote.text = "Profile: a 1500 v 1500 battle on a fixed script (about 2.5 minutes)\nthat measures where each frame's time goes, then shows a report."
+	pnote.add_theme_color_override("font_color", DIM)
+	pnote.add_theme_font_size_override("font_size", 12)
+	col.add_child(pnote)
+	var prow := HBoxContainer.new()
+	col.add_child(prow)
+	_button(prow, "Profile 1500 v 1500", start_profile)
 
 
 ## "levy" -> "only levies", "spearman" -> "only spearmen", mixed armies as they are.
@@ -965,6 +1128,8 @@ func _update_hud() -> void:
 	info_label.text = "down: %d / %d    dead: %d / %d    limbs lost: %d    LOD0/1/2/3: %d / %d / %d / %d" % [
 			c[0][1], c[1][1], c[0][2], c[1][2], fb.resolver.stats["severed"],
 			lod_counts[0], lod_counts[1], lod_counts[2], lod_counts[3]]
+	if profile != null:
+		info_label.text += "\n" + profile.status_text()
 	if following >= 0:
 		var s: Soldier = fb.soldiers[following]
 		var col := "#e0644a" if s.side == 0 else "#6f93e0"
@@ -1071,6 +1236,8 @@ func _to_menu() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if profile != null:
+		return                       # the profile run moves the camera itself
 	if cam.handle_input(event):
 		accept_event()
 		return
@@ -1084,6 +1251,10 @@ func _gui_input(event: InputEvent) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k == null or not k.pressed or k.echo:
+		return
+	if profile != null:
+		if k.keycode == KEY_ESCAPE:
+			_stop_profile()          # stop the profile run (the battle goes on)
 		return
 	match k.keycode:
 		KEY_SPACE:

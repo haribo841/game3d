@@ -2,9 +2,9 @@
 
 Stage 2 of Dominika's spec "Docelowy model postaci w Game3D" (section 5 and
 its acceptance trials). Stage 1 (the models and their levels of detail) is in
-`docs/MODEL_LOD.md`, stage 3 (the 1024x512 textures) in `docs/TEXTURES.md`.
-Still to come: 4. profiling
-1500 against 1500.
+`docs/MODEL_LOD.md`, stage 3 (the 1024x512 textures) in `docs/TEXTURES.md`,
+stage 4 (profiling 1500 against 1500, tuning the cutting budget) in
+`docs/PROFILING.md`.
 
 The rule of thumb is the same as everywhere else in the game: **the dice
 decide, the 3D only shows it.** The combat rules write what happened into
@@ -60,7 +60,10 @@ A cut is made live, through the solid, only if **all** of these hold:
    **64 triangles**, at most **2 solids** per event (the part and the armour on
    it), and neither side is a sliver (thinner than 6% of the solid);
 4. there is room this frame: at most **2 solids rebuilt per frame**, and about
-   **2 ms** of cutting. A cut that finds no room within **2 frames** stops waiting.
+   **2 ms** of the queue's work (since stage 4 that counts everything the queue
+   does: planning, live cuts and the ready-made variants; at least one job a
+   frame). A cut that finds no room within **2 frames** uses the variant, as soon
+   as there is room. Stage 4's profiler can tune both limits for a PC.
 
 Otherwise the **ready-made variant** is used: a limb comes off whole at its
 joint (stumps on both ends), a broken weapon or shield just falls, an axe or

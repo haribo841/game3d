@@ -31,6 +31,7 @@ uniform vec3 pivot_arm_l = vec3(-0.24, 1.38, 0.0);
 uniform vec3 arm_axis = vec3(1.0, 0.0, 0.0);
 uniform vec3 pivot_leg_r = vec3(0.09, 0.88, 0.0);
 uniform vec3 pivot_leg_l = vec3(-0.09, 0.88, 0.0);
+uniform vec3 pivot_cloak = vec3(0.0, 1.1, 0.13);
 uniform bool wound_marks = false;    // LOD1 bodies: wounded parts show blood
 uniform vec3 blood_color : source_color = vec3(0.42, 0.03, 0.02);
 
@@ -109,6 +110,17 @@ void vertex() {
 				vec3 pv = grp == 3 ? pivot_leg_r : pivot_leg_l;
 				mat3 r = axis_rot(vec3(1.0, 0.0, 0.0), a);
 				v = pv + r * (v - pv);
+				n = r * n;
+			} else if (grp == 5) {
+				// A cloak's lower panel: swings back out of the striding legs'
+				// way, drapes behind a sitting soldier. On a lying one it folds
+				// away (the body's own texture shows the cloak on his back):
+				// a stiff panel over a body in guard looks like a board.
+				float back = 0.8 * abs(legs) + 0.1 * walk + 0.9 * sit;
+				vec3 d = v - pivot_cloak;
+				d.yz *= mix(1.0, 0.4, sit) * (1.0 - lie);
+				mat3 r = axis_rot(vec3(1.0, 0.0, 0.0), -back);
+				v = pivot_cloak + r * d;
 				n = r * n;
 			}
 			// Sitting on the ground (legs gone or broken).

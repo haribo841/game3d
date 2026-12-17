@@ -44,6 +44,7 @@ const STRAP_WORDS := ["fray", "are nearly torn", "snap"]
 const BOARD_WORDS := ["is splintered", "is badly split", "splits apart"]
 const RIM_WORDS := ["is bent", "is badly bent", "comes off"]
 const GRIP_WORDS := ["works loose", "is nearly torn off", "tears off"]
+const CLASP_WORDS := ["is bent", "is nearly torn off", "tears off"]
 
 const WEAPONS := {
 	"dagger": {"parts": {
@@ -152,6 +153,26 @@ const ARMOUR := {
 		"cloth": {"role": "cover", "mat": "item", "hp": 30, "kg": 0.4, "words": CLOTH_WORDS, "label": ""}}},
 	"turban": {"parts": {
 		"cloth": {"role": "cover", "mat": "item", "hp": 40, "kg": 0.5, "words": CLOTH_WORDS, "label": ""}}},
+	# Hanging cloth. A cloak or cape is held by a clasp: when it tears off,
+	# the whole thing falls.
+	"cloak": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 50, "kg": 2.4, "words": CLOTH_WORDS, "label": ""},
+		"clasp": {"role": "strap", "mat": "leather", "hp": 30, "kg": 0.05, "words": CLASP_WORDS, "label": "clasp"}}},
+	"cape": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 35, "kg": 0.9, "words": CLOTH_WORDS, "label": ""},
+		"clasp": {"role": "strap", "mat": "leather", "hp": 25, "kg": 0.05, "words": CLASP_WORDS, "label": "clasp"}}},
+	"robe": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 50, "kg": 2.5, "words": CLOTH_WORDS, "label": ""}}},
+	"dress": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 35, "kg": 1.2, "words": CLOTH_WORDS, "label": ""}}},
+	"toga": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 45, "kg": 3.0, "words": CLOTH_WORDS, "label": ""}}},
+	"short_skirt": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 25, "kg": 0.4, "words": CLOTH_WORDS, "label": ""}}},
+	"skirt": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 30, "kg": 0.6, "words": CLOTH_WORDS, "label": ""}}},
+	"long_skirt": {"parts": {
+		"cloth": {"role": "cover", "mat": "item", "hp": 35, "kg": 0.9, "words": CLOTH_WORDS, "label": ""}}},
 }
 
 const SHIELDS := {

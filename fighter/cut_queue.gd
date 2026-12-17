@@ -12,8 +12,9 @@ extends RefCounted
 ##      MAX_TRIS triangles, at most MAX_PIECES solids per event (the part and
 ##      the armour on it), and neither side is a sliver (MIN_SHARE);
 ##   4. there is room this frame: at most REBUILDS_PER_FRAME solids rebuilt
-##      and BUDGET_USEC of cutting per frame. A job that finds no room within
-##      WAIT_FRAMES frames uses the variant.
+##      and BUDGET_USEC of the queue's work per frame (rebuilds_per_frame /
+##      budget_usec on each queue; stage 4's profiler tunes them). A job that
+##      finds no room within WAIT_FRAMES frames uses the variant.
 ## Otherwise the ready-made variant: the limb comes off at its joint (with a
 ## stump on both ends), broken gear just falls. The record then says which
 ## (state "joint"), so a model rebuilt later shows the same thing.
@@ -26,17 +27,25 @@ const REBUILDS_PER_FRAME := 2
 const BUDGET_USEC := 2000
 const WAIT_FRAMES := 2
 const MIN_SHARE := 0.06
+enum { PLAN_PART, CUT_PART, VARIANT_PART }
 
 var world: SliceWorld
 var cam: Camera3D = null         # null: everything counts as big enough on screen
+## Rule 4's limits for this queue (the battle can use the ones tuned on this PC,
+## see FrameProfiler.saved_limits; the profiler tries others in its bursts).
+var rebuilds_per_frame := REBUILDS_PER_FRAME
+var budget_usec := BUDGET_USEC
+## Microseconds the last process() spent [planning, cutting live, on variants].
+var last_frame := [0, 0, 0]
 var jobs: Array = []
-## What happened so far: cuts made, variants used (and why), cutting time per job.
+## What happened so far: cuts made, variants used (and why), cutting time per job
+## (and how many solids each job rebuilt).
 ## (sever_cut / sever_variant and gear_cut / gear_variant split them by kind.)
 ## sever_gone / gear_gone: the model was taken away before its turn came
 ## (the record still holds the cut; a model made later shows it).
 var stats := {"cut": 0, "variant": 0, "sever_cut": 0, "sever_variant": 0, "gear_cut": 0, "gear_variant": 0,
 		"sever_gone": 0, "gear_gone": 0,
-		"why": {}, "usec": [], "frames_with_cuts": 0, "worst_frame_usec": 0}
+		"why": {}, "usec": [], "solids": [], "frames_with_cuts": 0, "worst_frame_usec": 0}
 
 
 func _init(slicer: SliceWorld = null) -> void:
@@ -62,37 +71,57 @@ func break_gear(m: FighterModel, tag: String, role: String, at: float, rec: Inju
 			"event": event_id, "waited": 0})
 
 
-## Call once a frame: does the jobs there is room for.
+## Call once a frame: does the jobs there is room for. Everything the queue
+## does counts against the frame's budget: planning a cut, the cut itself and
+## the ready-made variants (they move pieces into a falling body too). It does
+## at least one job a frame, so nothing waits for ever; a job that found no
+## room in WAIT_FRAMES frames becomes "late" and uses the variant as soon as
+## there is room (late jobs are the oldest, so they go first).
 func process() -> void:
+	last_frame = [0, 0, 0]
 	if jobs.is_empty():
 		return
 	var rebuilt := 0
 	var spent := 0
+	var done := 0
 	var keep: Array = []
 	for job in jobs:
-		var m: FighterModel = job["model"]
-		if not is_instance_valid(m) or m.is_queued_for_deletion():
+		# (The model may be gone already: a typed variable can't even hold a freed one.)
+		var held = job["model"]
+		if not is_instance_valid(held) or (held as FighterModel).is_queued_for_deletion():
 			stats[job["kind"] + "_gone"] = int(stats[job["kind"] + "_gone"]) + 1
+			continue
+		var m: FighterModel = held
+		if spent >= budget_usec and done > 0:
+			_wait(job, keep)
+			continue
+		var t0 := Time.get_ticks_usec()
+		if job.get("late", false):
+			_variant(job, "no room")
+			spent += _took(t0, VARIANT_PART)
+			done += 1
 			continue
 		var plan := _plan(job)
 		var why := check(m, plan)
+		spent += _took(t0, PLAN_PART)
 		if why != "":
+			var t1 := Time.get_ticks_usec()
 			_variant(job, why)
+			spent += _took(t1, VARIANT_PART)
+			done += 1
 			continue
 		var n: int = (plan["pieces"] as Array).size()
-		if rebuilt + n > REBUILDS_PER_FRAME or spent >= BUDGET_USEC:
-			job["waited"] = int(job["waited"]) + 1
-			if int(job["waited"]) > WAIT_FRAMES:
-				_variant(job, "no room")
-			else:
-				keep.append(job)
+		if rebuilt + n > rebuilds_per_frame:
+			_wait(job, keep)
 			continue
-		var t0 := Time.get_ticks_usec()
+		var t2 := Time.get_ticks_usec()
 		var ok := m.do_cut(plan, world, 1.4 if job["kind"] == "sever" else 0.8)
-		var used := Time.get_ticks_usec() - t0
+		var used := _took(t2, CUT_PART)
 		spent += used
 		rebuilt += n
+		done += 1
 		(stats["usec"] as Array).append(used)
+		(stats["solids"] as Array).append(n)
 		if ok:
 			stats["cut"] = int(stats["cut"]) + 1
 			stats[job["kind"] + "_cut"] = int(stats[job["kind"] + "_cut"]) + 1
@@ -102,6 +131,21 @@ func process() -> void:
 		stats["frames_with_cuts"] = int(stats["frames_with_cuts"]) + 1
 		stats["worst_frame_usec"] = maxi(int(stats["worst_frame_usec"]), spent)
 	jobs = keep
+
+
+## No room this frame: the job waits (and is late after WAIT_FRAMES frames).
+func _wait(job: Dictionary, keep: Array) -> void:
+	job["waited"] = int(job["waited"]) + 1
+	if int(job["waited"]) > WAIT_FRAMES:
+		job["late"] = true
+	keep.append(job)
+
+
+## Microseconds since t0, noted in this frame's part (plan, cut or variant).
+func _took(t0: int, part: int) -> int:
+	var used := Time.get_ticks_usec() - t0
+	last_frame[part] += used
+	return used
 
 
 ## Why a planned cut may not be made live ("" = it may).

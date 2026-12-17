@@ -68,7 +68,7 @@ func _test_data() -> void:
 
 func _test_layers() -> void:
 	print("Layers: what is worn over what")
-	var L := func(id: String) -> int: return int(ArmorData.ARMOR[id]["layer"])
+	var L := func(id: String) -> float: return float(ArmorData.ARMOR[id]["layer"])
 	for pair in [["tunic", "trousers"], ["tunic", "shirt"], ["vest", "tunic"], ["coat", "tunic"], ["gambeson", "coat"],
 			["mail_shirt", "gambeson"], ["breastplate", "mail_shirt"], ["trousers", "braies"], ["boots", "socks"],
 			["high_boots", "trousers"], ["high_boots", "leggings"], ["high_boots", "chausses"], ["greaves", "high_boots"],

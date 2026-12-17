@@ -3,7 +3,8 @@
 Stage 3 of Dominika's spec "Docelowy model postaci w Game3D" (section 3,
 "Tekstury"). Stage 1 (the models and their levels of detail) is in
 `docs/MODEL_LOD.md`, stage 2 (injuries and the cutting rules) in
-`docs/INJURIES_3D.md`. Still to come: 4. profiling 1500 against 1500.
+`docs/INJURIES_3D.md`, stage 4 (profiling 1500 against 1500) in
+`docs/PROFILING.md`.
 
 Every soldier, his gear and the props are still painted from **one shared
 sheet** (an "atlas"), so the whole army is still drawn in a few draw calls. What
@@ -29,11 +30,13 @@ the spec.
 
 All sizes are the spec's. Each field has a **4-pixel margin that repeats its
 own edge pixels**, and every field with its margin starts and ends on a
-multiple of 8 pixels. 124 fields fill 94% of the sheet since the clothes were
-added (15 December 2026, `docs/CLOTHING.md`): the sheet is packed tighter now
-(`pack_tight`: biggest first, each in the highest free place on an 8-pixel
-grid), and the old 88 fields kept every pixel. There is little room left: the
-next batches need smaller copies of rarely seen fields or a second sheet.
+multiple of 8 pixels. 129 fields fill 97% of the sheet since the clothes
+(15 December 2026) and the hanging cloth (16 December, `docs/CLOTHING.md`)
+were added: the sheet is packed tighter now (`pack_tight`: each field in the
+highest free place on an 8-pixel grid, trying a few orders, `PACK_ORDERS`,
+until one fits), and the old fields kept every pixel (they only moved). The
+sheet is nearly full: the next batches need smaller copies of rarely seen
+fields or a second sheet.
 
 | What | Field | Notes |
 |---|---|---|

@@ -422,7 +422,9 @@ static func clean(kind: String, src: Dictionary) -> Dictionary:
 	var raw = src.get("hp", {})
 	if raw is Dictionary and not ps.is_empty():
 		var hp := {}
-		var zone_list: Array[String] = zones(out["id"]) if kind == "armour" and ArmorData.ARMOR.has(out["id"]) else []
+		var zone_list: Array[String] = []
+		if kind == "armour" and ArmorData.ARMOR.has(out["id"]):
+			zone_list = zones(out["id"])
 		var cp := cover_part(out) if kind == "armour" else ""
 		for k in raw:
 			var key := str(k)

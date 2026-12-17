@@ -420,6 +420,16 @@ A win gives a bronze medal, silver if more than 35% of your soldiers are
 still standing, gold above 60%. Every new try rolls new dice ("Watch again"
 replays the same ones), so a close battle can go either way.
 
+### One company from battle to battle
+
+Since 15 December 2026 the whole campaign is played by one company
+(`combat/company.gd`, `docs/CAMPAIGN_COMPANY.md`): the soldiers who survive a
+won battle go on to the next one with their own bodies (healed, but lost
+parts stay lost) and their gear as the battle left it, the smithy mends it
+between battles, and each battle's gold still comes in full. The table above
+is for a fresh army each battle; with the veterans on top, a simple player
+wins all eight battles at the first try (`tests/campaign_run.gd`).
+
 ## 11. Your own regiments (the Armoury)
 
 A design (`data/designs.gd`) is a unit type plus fixed gear: one weapon and its

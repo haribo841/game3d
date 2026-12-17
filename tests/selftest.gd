@@ -96,6 +96,10 @@ func _run() -> void:
 	sheet.cut_selected()
 	sheet.pick_meter("grip_precision:right")
 	check(sheet.person.is_missing("right_finger_index"), "the character sheet cuts off a finger")
+	sheet.set_care(1)
+	var day_before: float = sheet.person.day
+	sheet.pass_time(7.0)
+	check(sheet.person.day > day_before or not sheet.person.alive, "a week goes by on the character sheet")
 	for i in 5:
 		await get_tree().process_frame
 	await shot("selftest_sheet")

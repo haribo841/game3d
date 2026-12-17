@@ -80,4 +80,44 @@ func _run() -> void:
 		sheet.show_tab(t)
 		await frames(4)
 		await shot("sheet_tab_%d" % t)
+	# Stage 2: an injury over time.
+	sheet.show_tab(1)
+	sheet.set_map_mode("body")
+	sheet.new_person(12)
+	sheet.person.dominant = "right"
+	sheet.select_part("right_forearm")
+	sheet.happen("open_fracture")
+	sheet.pick_meter("grip_power:right")
+	await frames(5)
+	await shot("course_day0")
+	sheet.set_care(1)
+	sheet.pass_time(1.0)
+	await frames(5)
+	await shot("course_day1")
+	sheet.pass_time(30.0)
+	await frames(5)
+	await shot("course_month")
+	sheet.show_tab(4)
+	await frames(4)
+	await shot("course_history")
+	sheet.show_tab(1)
+	# A stab in the belly without care: it gets infected.
+	sheet.new_person(31)
+	sheet.select_part("belly")
+	sheet.happen("belly_stab")
+	for i in 12:
+		sheet.pass_time(1.0)
+		var infected := false
+		for key in sheet.person.healing:
+			if float(sheet.person.healing[key]["infection"]) > 0.2:
+				infected = true
+		if infected or not sheet.person.alive:
+			break
+	sheet.select_part("guts")
+	sheet.set_map_mode("organs")
+	await frames(5)
+	await shot("course_infected")
+	sheet.show_tab(0)
+	await frames(4)
+	await shot("course_profile")
 	quit()

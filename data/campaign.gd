@@ -134,8 +134,15 @@ static func enemy_value(level: int) -> int:
 
 
 ## Width and depth (m) of one regiment of a unit type (or design) on the ground.
-static func footprint(type_id: String) -> Vector2:
-	return FieldBattle.block_size(int(unit(type_id)["count"])) + Vector2(1.0, 1.0)
+## count: how many soldiers it has now (-1 = a full regiment).
+static func footprint(type_id: String, count := -1) -> Vector2:
+	var n := count if count > 0 else int(unit(type_id).get("count", 20))
+	return FieldBattle.block_size(n) + Vector2(1.0, 1.0)
+
+
+## The footprint of a placement ({type, centre, count (optional)}).
+static func footprint_of(o: Dictionary) -> Vector2:
+	return footprint(o["type"], int(o.get("count", -1)))
 
 
 ## The enemy of a level as placements: [{type, centre, seed}].
@@ -165,30 +172,38 @@ static func build(regiments: Array, side: int) -> Dictionary:
 
 
 ## Lines regiments up across your zone, front rows first (for tests and a
-## quick start): types = unit type per regiment. Returns placements.
+## quick start): types = unit type per regiment, or placements
+## ({type, count, ...}: their other keys are kept). Returns placements.
 static func line_up(types: Array, seed_base := 100) -> Array:
 	var out: Array = []
 	var rows: Array = [[]]
 	var width := 0.0
+	var entries: Array = []
 	for t in types:
-		var w := footprint(t).x + GAP
+		entries.append(t if t is Dictionary else {"type": t})
+	for e in entries:
+		var w := footprint_of(e).x + GAP
 		if width + w > ZONE.size.x and not rows[rows.size() - 1].is_empty():
 			rows.append([])
 			width = 0.0
-		rows[rows.size() - 1].append(t)
+		rows[rows.size() - 1].append(e)
 		width += w
 	var z := ZONE.position.y + 2.5
 	var k := 0
 	for row in rows:
 		var total := 0.0
 		var depth := 0.0
-		for t in row:
-			total += footprint(t).x + GAP
-			depth = maxf(depth, footprint(t).y)
+		for e in row:
+			total += footprint_of(e).x + GAP
+			depth = maxf(depth, footprint_of(e).y)
 		var x := -total * 0.5
-		for t in row:
-			var fp := footprint(t)
-			out.append({"type": t, "centre": Vector2(x + (fp.x + GAP) * 0.5, z + fp.y * 0.5), "seed": seed_base + k * 17})
+		for e in row:
+			var fp := footprint_of(e)
+			var o: Dictionary = (e as Dictionary).duplicate()
+			o["centre"] = Vector2(x + (fp.x + GAP) * 0.5, z + fp.y * 0.5)
+			if not o.has("seed"):
+				o["seed"] = seed_base + k * 17
+			out.append(o)
 			x += fp.x + GAP
 			k += 1
 		z += depth + 3.0
@@ -197,8 +212,9 @@ static func line_up(types: Array, seed_base := 100) -> Array:
 
 ## Does a regiment of type_id centred at c fit in the zone without touching
 ## the others (placements, skipping index `skip`)?
-static func fits(type_id: String, c: Vector2, placed: Array, skip := -1) -> bool:
-	var fp := footprint(type_id)
+## count: its soldiers (-1 = a full regiment).
+static func fits(type_id: String, c: Vector2, placed: Array, skip := -1, count := -1) -> bool:
+	var fp := footprint(type_id, count)
 	var r := Rect2(c - fp * 0.5, fp)
 	if not ZONE.encloses(r):
 		return false
@@ -206,7 +222,7 @@ static func fits(type_id: String, c: Vector2, placed: Array, skip := -1) -> bool
 		if k == skip:
 			continue
 		var o: Dictionary = placed[k]
-		var ofp := footprint(o["type"])
+		var ofp := footprint_of(o)
 		var orr := Rect2((o["centre"] as Vector2) - ofp * 0.5, ofp).grow(GAP * 0.5 - 0.01)
 		if orr.intersects(r.grow(GAP * 0.5 - 0.01)):
 			return false
@@ -217,7 +233,7 @@ static func fits(type_id: String, c: Vector2, placed: Array, skip := -1) -> bool
 static func regiment_at(p: Vector2, placed: Array) -> int:
 	for k in range(placed.size() - 1, -1, -1):
 		var o: Dictionary = placed[k]
-		var fp := footprint(o["type"])
+		var fp := footprint_of(o)
 		if Rect2((o["centre"] as Vector2) - fp * 0.5, fp).grow(0.5).has_point(p):
 			return k
 	return -1
