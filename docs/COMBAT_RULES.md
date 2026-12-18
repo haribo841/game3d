@@ -426,9 +426,13 @@ Since 15 December 2026 the whole campaign is played by one company
 (`combat/company.gd`, `docs/CAMPAIGN_COMPANY.md`): the soldiers who survive a
 won battle go on to the next one with their own bodies (healed, but lost
 parts stay lost) and their gear as the battle left it, the smithy mends it
-between battles, and each battle's gold still comes in full. The table above
-is for a fresh army each battle; with the veterans on top, a simple player
-wins all eight battles at the first try (`tests/campaign_run.gd`).
+between battles. On **Easy** each battle's gold still comes in full: the
+table above is for a fresh army each battle, and with the veterans on top a
+simple player wins all eight battles at the first try. On **Medium** (since
+18 December 2026, the default) gold comes only from loot: the first battle's
+gold to start with, then each won battle's `loot` (`data/campaign.gd`),
+measured so that a simple player still wins (`tests/campaign_run.gd`, see
+`docs/CAMPAIGN_COMPANY.md`).
 
 ## 11. Your own regiments (the Armoury)
 

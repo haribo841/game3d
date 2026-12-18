@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Game3D"
 config/description="An autobattler demo: buy an army, place it and watch the combat dice decide. Soldiers near the camera are drawn in full and sliced along any plane."
-config/version="0.8"
+config/version="0.9"
 run/main_scene="res://scenes/menu.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Game3D"
@@ -29,12 +29,9 @@ WindowKeys="*res://ui/window_keys.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 
-[dotnet]
-
-project/assembly_name="Game3D"
-
 [rendering]
 
-textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0
+anti_aliasing/quality/msaa_3d=0

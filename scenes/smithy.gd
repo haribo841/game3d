@@ -295,8 +295,8 @@ func _fill_regiment() -> void:
 		var md: Dictionary = row["mend"]
 		var mb := _button(kit_grid, "Mend %d" % md["n"] if md["n"] > 0 else "Whole", work.bind(row["kind"], row["id"], "mend"))
 		mb.disabled = md["n"] == 0 or company.hours_left() <= 0.0
-		mb.tooltip_text = ("%d need mending. All of them take %s h, %s%d gold. The worst are done first, as far as hours, metal and gold go." % [
-				md["n"], _h(md["hours"]), _metal_words(md["metal"]), int(ceil(md["gold"]))]) if md["n"] > 0 else "Nothing to mend."
+		mb.tooltip_text = ("%d need mending. All of them take %s h, %s%s gold. The worst are done first, as far as hours, metal and gold go." % [
+				md["n"], _h(md["hours"]), _metal_words(md["metal"]), _h(md["gold"])]) if md["n"] > 0 else "Nothing to mend."
 		buttons.append(mb)
 		for b in buttons:
 			(b as Button).add_theme_font_size_override("font_size", 12)
@@ -334,7 +334,7 @@ func _fill_stores() -> void:
 		elif mb.disabled:
 			mb.tooltip_text = "Nothing to mend."
 		else:
-			mb.tooltip_text = "Each takes about %s h, %s%d gold." % [_h(mc["hours"]), _metal_words(mc["metal"]), int(ceil(mc["gold"]))]
+			mb.tooltip_text = "Each takes about %s h, %s%s gold." % [_h(mc["hours"]), _metal_words(mc["metal"]), _h(mc["gold"])]
 		var xb := _button(stores_grid, "Melt", melt_store.bind(g["key"]))
 		var back := Company.metal_in(g["kind"], first)
 		xb.disabled = back.is_empty()

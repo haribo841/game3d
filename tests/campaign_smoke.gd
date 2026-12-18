@@ -114,6 +114,7 @@ func _run() -> void:
 		c.line_up_all()
 		check(c.company.reserve().is_empty() and c.placed.size() == c.company.regiments.size(), "battle %d: everybody fits" % (n + 1))
 		var before_level: int = c.company.level
+		var gold_before: int = c.company.gold
 		var t0 := Time.get_ticks_msec()
 		await _fight(c)
 		var won: bool = c.fb.result == 0
@@ -127,11 +128,14 @@ func _run() -> void:
 		check(c.last_medal >= 1, "a win earns a medal")
 		check(c.company.level == before_level + 1, "a win moves the company on")
 		var rep: Dictionary = c.last_report
+		check(rep.get("gold", -1) == Company.loot_for(n) and c.company.gold == gold_before + Company.loot_for(n),
+				"on medium a win brings its loot (%d gold)" % rep.get("gold", -1))
 		var standing := 0
 		for r in c.company.regiments:
 			standing += r["soldiers"].size()
 		var census: Array = c.fb.census()
-		check(rep.get("survivors", -1) == standing, "the report's survivors (%d) are the company's soldiers (%d)" % [rep.get("survivors", -1), standing])
+		check(rep.get("survivors", -1) + rep.get("stayed", 0) == standing, "the report's survivors (%d) and those who waited (%d) are the company's soldiers (%d)" % [
+				rep.get("survivors", -1), rep.get("stayed", 0), standing])
 		check(rep.get("survivors", 0) + rep.get("dead", 0) + rep.get("home", 0) == census[0][0] + census[0][1] + census[0][2],
 				"everybody who fought is accounted for")
 		check(c.next_button.visible == not c.company.finished(), "Next battle shows after a win")
@@ -146,6 +150,13 @@ func _run() -> void:
 	c.show_levels()
 	check(c.phase == c.Phase.LEVELS, "back to the battle list")
 	var next: int = c.company.level
+	check(c.company.difficulty == "medium", "a new campaign is on medium")
+	if next < Campaign.LEVELS.size() and next > 0:
+		var g_list: int = c.company.gold
+		c.set_difficulty("easy")
+		c.start_plan()
+		check(c.company.gold == g_list + int(Campaign.LEVELS[next]["gold"]), "on easy the next battle pays its gold")
+		c.show_levels()
 	if next < Campaign.LEVELS.size():
 		check(not _battle_button(c, next).disabled, "the company's next battle can be picked")
 		if next > 0:

@@ -53,6 +53,11 @@ const TISSUES := {
 			"lasting": "weakened"},
 }
 
+## These never come back once destroyed (below DESTROYED_BELOW): a burst
+## eye stays blind, a cut spinal cord stays cut.
+const NO_REGROW := ["eye", "ear", "cord", "brain"]
+const DESTROYED_BELOW := 0.05
+
 ## Care and activity, as the character sheet names them (in this order).
 const CARE := ["none", "basic", "healer"]
 const CARE_NAMES := ["No care", "Basic care", "A healer"]

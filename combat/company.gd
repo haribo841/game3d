@@ -33,7 +33,9 @@ static var saving := true
 static var current: Company = null
 
 var level := 0
-var paid := -1
+var paid := -1                        # the battle whose break has begun (hours, market, smiths)
+var pay_in := -1                      # the battle whose pay came in (easy, and the first battle)
+var difficulty := SmithyData.DEFAULT_DIFFICULTY
 var gold := 0
 var metal := {}
 var market := {}
@@ -44,6 +46,7 @@ var stores: Array = []
 var next_id := 1
 var made := 0
 var news: Array = []                  # what the smithy did lately, newest last
+var small_change := 0.0               # fractions of a gold piece spent and not yet taken (pay_small)
 
 
 # ============================================================ a new company
@@ -59,14 +62,17 @@ static func fresh(start_level := 0) -> Company:
 	return c
 
 
-## Before planning battle `level`: its pay comes in (once, also if you lose
-## and try again), the smiths have their hours, the market its metal, and a
-## few smiths look for work.
+## Before planning battle `level`: its pay comes in on easy (once, also if
+## you lose and try again; on medium only a new company's first), the smiths have
+## their hours, the market its metal, and a few smiths look for work.
 func begin_break() -> void:
-	if paid == level or level >= Campaign.LEVELS.size():
+	if level >= Campaign.LEVELS.size():
+		return
+	if paid == level:
+		_pay_in()
 		return
 	paid = level
-	gold += pay_for(level)
+	_pay_in()
 	for s in smiths:
 		s["hours"] = SmithyData.HOURS_PER_BREAK
 	market = {}
@@ -84,10 +90,40 @@ func begin_break() -> void:
 	news = []
 
 
+## The pay for the battle being planned, if it is due and hasn't come in:
+## on easy every battle's; on medium only a new company's first (whatever
+## battle it starts at: battle 1, or later for a campaign saved before
+## companies existed).
+func _pay_in() -> void:
+	if pay_in == level or level >= Campaign.LEVELS.size():
+		return
+	if difficulty == "easy" or pay_in < 0:
+		pay_in = level
+		gold += pay_for(level)
+
+
+## Changes how gold comes in. Switching to easy while planning a battle pays
+## that battle at once (if it hasn't been paid).
+func set_difficulty(d: String) -> void:
+	if not SmithyData.DIFFICULTIES.has(d):
+		return
+	difficulty = d
+	if paid == level:
+		_pay_in()
+
+
+## What battle n pays before it on easy (and the first battle on medium).
 static func pay_for(n: int) -> int:
 	if n < 0 or n >= Campaign.LEVELS.size():
 		return 0
 	return int(Campaign.LEVELS[n]["gold"])
+
+
+## The gold a won battle n brings on medium.
+static func loot_for(n: int) -> int:
+	if n < 0 or n >= Campaign.LEVELS.size():
+		return 0
+	return int(Campaign.LEVELS[n].get("loot", 0))
 
 
 static func hire_cost(skill: int) -> int:
@@ -143,6 +179,16 @@ func send_home(r: Dictionary) -> void:
 		regiments.erase(r)
 	else:
 		r["centre"] = null
+
+
+## How many of the regiment can fight in the next battle (the rest are
+## still healing and sit it out).
+static func fighting(r: Dictionary) -> int:
+	var n := 0
+	for rec in r["soldiers"]:
+		if not rec.get("healing", false):
+			n += 1
+	return n
 
 
 func missing(r: Dictionary) -> int:
@@ -248,7 +294,9 @@ static func soldier_of(rec: Dictionary, side := 0) -> Soldier:
 	for id in rec.get("small", []):
 		s.injuries.small[id] = {"event": -1, "tick": 0}
 	s.max_blood = 100.0
-	s.blood = s.max_blood
+	# Still healing from the last battle: less blood, some pain.
+	s.blood = s.max_blood * clampf(s.body.blood, 0.4, 1.0)
+	s.pain = s.body.pain
 	s.body_changed()
 	s.compute_quick_armor()
 	return s
@@ -278,6 +326,8 @@ func build(side := 0) -> Dictionary:
 	for r in placed():
 		var n := 0
 		for k in r["soldiers"].size():
+			if r["soldiers"][k].get("healing", false):
+				continue          # still healing: sits this battle out
 			var s := soldier_of(r["soldiers"][k], side)
 			soldiers.append(s)
 			owners.append([int(r["id"]), k, s, {"weapon": s.weapon, "shield": s.shield, "armor": s.armor.duplicate()}])
@@ -290,15 +340,25 @@ func build(side := 0) -> Dictionary:
 # ============================================================ after a battle
 
 ## After a won battle: the dead are buried and their gear goes to the
-## stores; the wounded heal (but lost parts stay lost); those who can no
-## longer hold a weapon or walk go home and leave their gear; gear whose
-## blade or head snapped is melted down; the enemy's metal is brought home.
-## Returns a report: {dead, home, survivors, healed, scrapped, to_stores,
-## loot {metal: kg}, gone_regiments, lines}.
+## stores; then everybody's wounds heal for SmithyData.BREAK_DAYS days (some
+## die of them, lost parts stay lost, some things stay for good); those who
+## can no longer hold a weapon, walk or see go home and leave their gear, or
+## sit out the next battle if they will heal well enough; gear whose blade or
+## head snapped is melted down; the enemy's metal is brought home.
+## Returns a report about those who fought: {dead (died_of_wounds of them
+## after the battle), home, survivors (sitting_out of them sit out the next
+## battle), healed (were wounded)}; and about those who didn't fight (in the
+## reserve or sitting out): {stayed, back (fit again), rest_died, rest_home};
+## and {scrapped, to_stores, loot {metal: kg}, gold (the battle's loot in
+## gold, on medium), gone_regiments, lines}.
 func after_battle(owners: Array, enemies: Array) -> Dictionary:
 	var rep := {"dead": 0, "home": 0, "survivors": 0, "healed": 0, "scrapped": 0, "to_stores": 0,
-			"loot": {}, "gone_regiments": [], "lines": []}
+			"died_of_wounds": 0, "sitting_out": 0, "stayed": 0, "back": 0, "rest_died": 0, "rest_home": 0,
+			"loot": {}, "gold": 0, "gone_regiments": [], "lines": []}
 	var drop := {}                       # regiment id -> record indexes to remove
+	var fought := {}                     # "regiment id:index" of the records that were in this battle
+	for o in owners:
+		fought["%d:%d" % [int(o[0]), int(o[1])]] = true
 	for o in owners:
 		var r := regiment(int(o[0]))
 		if r.is_empty():
@@ -314,14 +374,32 @@ func after_battle(owners: Array, enemies: Array) -> Dictionary:
 			_kit_to_stores(kit, rep)
 			drop[int(o[0])] = drop.get(int(o[0]), []) + [int(o[1])]
 			continue
+		# The weeks in camp.
+		if s.body.seed_value == 0:
+			s.body.seed_value = hash([s.name, int(r["seed"]), int(o[1])])
+		s.body.take_fight_state(s)
 		if heal(s.body):
 			rep["healed"] += 1
-		if not fit(s.body):
+		if not s.body.alive:
+			rep["dead"] += 1
+			rep["died_of_wounds"] += 1
+			_kit_to_stores(kit, rep)
+			drop[int(o[0])] = drop.get(int(o[0]), []) + [int(o[1])]
+			rep["lines"].append("%s (%s) died of his wounds after the battle (%s)." % [s.name, s.unit_name,
+					s.body.cause_of_death])
+			continue
+		rec.erase("healing")
+		var next := next_battle(s.body)
+		if next == "home":
 			rep["home"] += 1
 			_kit_to_stores(kit, rep)
 			drop[int(o[0])] = drop.get(int(o[0]), []) + [int(o[1])]
 			rep["lines"].append("%s (%s) can't fight any more and goes home." % [s.name, s.unit_name])
 			continue
+		if next == "rest":
+			rec["healing"] = true
+			rep["sitting_out"] += 1
+			rep["lines"].append("%s (%s) is still healing and sits out the next battle." % [s.name, s.unit_name])
 		rep["survivors"] += 1
 		_scrap_broken(kit, rep)
 		rec["weapon"] = Gear.clean("weapon", kit["weapon"]) if not kit["weapon"].is_empty() else {}
@@ -335,6 +413,40 @@ func after_battle(owners: Array, enemies: Array) -> Dictionary:
 		rec["small"] = s.injuries.small.keys()
 		rec["battles"] = int(rec.get("battles", 0)) + 1
 		rec["kills"] = int(rec.get("kills", 0)) + s.kills
+	# Those who didn't fight (in the reserve, or still healing) heal too.
+	for r in regiments:
+		for k in r["soldiers"].size():
+			var rec: Dictionary = r["soldiers"][k]
+			if fought.has("%d:%d" % [int(r["id"]), k]):
+				continue
+			var b := BodyProfile.from_dict(rec.get("body", {})) if rec.has("body") else BodyProfile.new()
+			if b.seed_value == 0:
+				b.seed_value = hash([str(rec["name"]), int(r["seed"]), k])
+			heal(b)
+			var who := "%s (%s)" % [rec["name"], name_of(r)]
+			var kit := {"weapon": rec.get("weapon", {}), "shield": rec.get("shield", {}), "armor": rec.get("armor", [])}
+			if not b.alive:
+				rep["rest_died"] += 1
+				_kit_to_stores(kit, rep)
+				drop[int(r["id"])] = drop.get(int(r["id"]), []) + [k]
+				rep["lines"].append("%s died of his wounds in camp (%s)." % [who, b.cause_of_death])
+				continue
+			rec["body"] = b.to_dict()
+			var next := next_battle(b)
+			if next == "home":
+				rep["rest_home"] += 1
+				_kit_to_stores(kit, rep)
+				drop[int(r["id"])] = drop.get(int(r["id"]), []) + [k]
+				rep["lines"].append("%s won't be fit to fight again and goes home." % who)
+				continue
+			if next == "fight":
+				if rec.get("healing", false):
+					rep["back"] += 1
+					rep["lines"].append("%s has healed and fights again." % who)
+				rec.erase("healing")
+			else:
+				rec["healing"] = true
+			rep["stayed"] += 1
 	for id in drop:
 		var r := regiment(id)
 		var idx: Array = drop[id]
@@ -358,6 +470,8 @@ func after_battle(owners: Array, enemies: Array) -> Dictionary:
 	rep["loot"] = loot
 	for r in regiments:
 		r["new"] = false
+	rep["gold"] = loot_for(level) if difficulty == "medium" else 0
+	gold += int(rep["gold"])
 	level += 1
 	return rep
 
@@ -409,37 +523,49 @@ func _scrap_broken(kit: Dictionary, rep: Dictionary) -> void:
 
 # ============================================================ healing
 
-## Heals a survivor between battles: every wound heals (deep cuts leave a
-## scar), except tissues that never grow back (an eye, nerves, the spinal
-## cord) when they were destroyed, and parts that were lost. Returns true if
-## there was anything to heal.
-static func heal(b: BodyProfile) -> bool:
-	var any := false
-	for pid in b.tissue.keys():
-		if b.missing.has(pid):
-			b.tissue.erase(pid)
-			continue
-		var ts: Dictionary = b.tissue[pid]
-		for t in ts.keys():
-			var v := float(ts[t])
-			if t in SmithyData.PERMANENT_TISSUES and v < SmithyData.PERMANENT_BELOW:
-				continue
-			if t in ["skin", "muscle"] and 1.0 - v >= SmithyData.SCAR_FROM:
-				b.add_scar(pid, "skin", snappedf(1.0 - v, 0.01), -1)
-			b.set_condition(pid, t, 1.0)
-			any = true
-	for e in b.history:
-		for inj in e["injuries"]:
-			if inj.get("status", "") == "fresh":
-				inj["status"] = "healed"
-	if b.blood < 1.0 or b.pain > 0.0:
-		any = true
-	b.blood = 1.0
-	b.pain = 0.0
+## The weeks between two battles for one body: its wounds go their course
+## (body/healing.gd) with the camp's care and light duties. They swell, may
+## get infected, heal fully or leave something for good; a few kill. Lost
+## parts stay lost. Returns true if there was anything to heal.
+static func heal(b: BodyProfile, days := SmithyData.BREAK_DAYS) -> bool:
+	if not b.alive:
+		return false
+	b.care = SmithyData.CAMP_CARE
+	b.activity = SmithyData.CAMP_ACTIVITY
+	Healing.take_in(b)
+	var any := not b.healing.is_empty() or b.blood < 0.999 or b.bleeding + b.artery + b.inner > 0.0
+	Healing.advance(b, days)
 	b.fatigue = 0.0
-	b.fever = 0.0
-	b.alive = true
 	return any
+
+
+## Is this body ready for battle (SmithyData.READY_IF)?
+static func ready(b: BodyProfile) -> bool:
+	var caps := BodyFunctions.combat_caps(b)
+	for k in SmithyData.READY_IF:
+		if float(caps.get(k, 1.0)) < float(SmithyData.READY_IF[k]):
+			return false
+	return true
+
+
+## The body once its wounds have healed (in a year, without the dice).
+static func healed_later(b: BodyProfile) -> BodyProfile:
+	var later := BodyProfile.from_dict(b.to_dict())
+	Healing.advance(later, 365.0, false, 24.0)
+	return later
+
+
+## After the break: "fight" in the next battle, "rest" (sit it out and heal
+## on: not ready yet, but will be), or "home" (never fit to fight again).
+static func next_battle(b: BodyProfile) -> String:
+	if ready(b):
+		return "fight"
+	var later := healed_later(b)
+	if not later.alive or not fit(later):
+		return "home"
+	if ready(later) or not fit(b):
+		return "rest"
+	return "fight"           # as good as he will get: he fights as he is
 
 
 ## Can this body still fight (hold a one-handed weapon, walk)?
@@ -772,6 +898,20 @@ static func count_label(kind: String, id: String, n: int) -> String:
 	return "1 " + nm.to_lower()
 
 
+## Mending costs fractions of a gold piece (a new strap, a patch of cloth).
+## They add up in small_change and whole coins leave the treasury as they
+## add up, so a hundred small jobs cost what they cost, not a coin each.
+func can_pay_small(amount: float) -> bool:
+	return small_change + amount <= float(gold) + 0.0001
+
+
+func pay_small(amount: float) -> void:
+	small_change += amount
+	var whole := int(floor(small_change + 0.0001))
+	gold -= whole
+	small_change = maxf(0.0, small_change - whole)
+
+
 ## Mends (job "mend") or sharpens (job "sharpen") the regiment's items of one
 ## kind and id, worst first, as far as hours, metal and gold go. Returns how
 ## many items were done.
@@ -795,12 +935,11 @@ func work(r: Dictionary, kind: String, id: String, job: String) -> int:
 			if not needs_mending(kind, item):
 				continue
 			var mc := mend_cost(kind, item)
-			var g := int(ceil(float(mc["gold"]) - 0.0001))
-			if not has_metal(mc["metal"]) or g > gold or mc["hours"] > hours_left() + 0.0001:
+			if not has_metal(mc["metal"]) or not can_pay_small(mc["gold"]) or mc["hours"] > hours_left() + 0.0001:
 				continue
 			_spend(mc["hours"])
 			_take_metal(mc["metal"])
-			gold -= g
+			pay_small(mc["gold"])
 			item.erase("hp")
 			Gear.forget(item)
 			done += 1
@@ -966,12 +1105,11 @@ func mend_stores(key: String) -> int:
 		if not needs_mending(e["kind"], item) or not mendable(e["kind"], item):
 			continue
 		var mc := mend_cost(e["kind"], item)
-		var g := int(ceil(float(mc["gold"]) - 0.0001))
-		if not has_metal(mc["metal"]) or g > gold or mc["hours"] > hours_left() + 0.0001:
+		if not has_metal(mc["metal"]) or not can_pay_small(mc["gold"]) or mc["hours"] > hours_left() + 0.0001:
 			break
 		_spend(mc["hours"])
 		_take_metal(mc["metal"])
-		gold -= g
+		pay_small(mc["gold"])
 		item.erase("hp")
 		item.erase("sharp")
 		done += 1
@@ -1093,7 +1231,12 @@ func summary(r: Dictionary) -> String:
 		for e in _items_of(rec):
 			cond += condition_of(e[0], e[1])
 			items += 1
-	return "%d of %d, gear %d%%" % [n, int(r["full"]), int(round(100.0 * cond / maxf(1.0, items)))]
+	var healing := 0
+	for rec in r["soldiers"]:
+		if rec.get("healing", false):
+			healing += 1
+	return "%d of %d%s, gear %d%%" % [n, int(r["full"]), " (%d healing)" % healing if healing > 0 else "",
+			int(round(100.0 * cond / maxf(1.0, items)))]
 
 
 # ============================================================ saving
@@ -1111,7 +1254,8 @@ func to_dict() -> Dictionary:
 	var st: Array = []
 	for e in stores:
 		st.append({"kind": e["kind"], "item": Gear.clean(e["kind"], e["item"])})
-	return {"version": VERSION, "level": level, "paid": paid, "gold": gold, "metal": metal.duplicate(),
+	return {"version": VERSION, "level": level, "paid": paid, "pay_in": pay_in, "difficulty": difficulty,
+			"gold": gold, "small_change": small_change, "metal": metal.duplicate(),
 			"market": market.duplicate(), "smiths": smiths.duplicate(true), "candidates": candidates.duplicate(true),
 			"regiments": regs, "stores": st, "next_id": next_id, "made": made}
 
@@ -1131,7 +1275,13 @@ static func _clean_record(rec: Dictionary) -> Dictionary:
 static func from_dict(d: Dictionary) -> Company:
 	var c := Company.fresh(int(d.get("level", 0)))
 	c.paid = int(d.get("paid", -1))
+	# Saved before difficulties: played on easy, and its pay came in with the break.
+	c.pay_in = int(d.get("pay_in", c.paid))
+	c.difficulty = str(d.get("difficulty", "easy"))
+	if not SmithyData.DIFFICULTIES.has(c.difficulty):
+		c.difficulty = SmithyData.DEFAULT_DIFFICULTY
 	c.gold = maxi(0, int(d.get("gold", 0)))
+	c.small_change = clampf(float(d.get("small_change", 0.0)), 0.0, 1.0)
 	var m = d.get("metal", {})
 	if m is Dictionary:
 		for k in SmithyData.METALS:

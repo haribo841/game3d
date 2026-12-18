@@ -193,6 +193,15 @@ part and tissue):
 - *Death*: too little blood, blood poisoning, or a vital function (breathing,
   circulation, consciousness) failing.
 
+- *What never comes back*: a destroyed eye, inner ear, spinal cord or
+  brain (`NO_REGROW`), and lost parts.
+
+**In the campaign** the survivors of a won battle spend 21 days in camp with
+basic care and light duties (`BREAK_DAYS`, `CAMP_CARE`, `CAMP_ACTIVITY` in
+`data/smithy_data.gd`): the same course as on the character sheet, so some
+die of their wounds, some sit out the next battle, and all carry what is
+left into the next fight (see `docs/CAMPAIGN_COMPANY.md`).
+
 Care: **No care**, **Basic care** (cleaned, bandaged, splinted: stops
 bleeding, fewer infections, bones set well), **A healer** (also fights
 infections and helps severe injuries heal further).

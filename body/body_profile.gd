@@ -372,26 +372,8 @@ static func from_soldier(s: Soldier) -> BodyProfile:
 	b.agility = s.agility
 	b.toughness = s.toughness
 	b._size_from_build(rng)
-	b.blood = clampf(s.blood / s.max_blood, 0.0, 1.0)
-	b.pain = s.pain
-	b.alive = s.alive
-	b.cause_of_death = s.cause_of_death
+	b.take_fight_state(s)
 	b.keeps_history = true       # the copy is a person now: what happens next is written down
-	# Bleeding that goes on after the fight (per hour): small cuts clot, an open
-	# artery or a stump needs care, a wounded organ bleeds inside.
-	var inside := 0.0
-	for e in b.history:
-		for inj in e["injuries"]:
-			var p: Dictionary = b.anatomy().part(inj["part"])
-			if float(p["organ_bleed"]) > 0.0 and inj["tissue"] == "organ" and inj["status"] == "fresh":
-				inside += float(p["organ_bleed"]) * float(inj["severity"])
-	inside = minf(inside, s.artery_bleed)
-	var outside := maxf(0.0, s.artery_bleed - inside)
-	var small := 0.0 if outside >= float(HealingData.FROM_FIGHT["big_artery"]) else outside
-	b.bleeding = s.bleed_rate * float(HealingData.FROM_FIGHT["bleed"]) + small * float(HealingData.FROM_FIGHT["small"]) \
-			if s.alive else 0.0
-	b.artery = (outside - small) * float(HealingData.FROM_FIGHT["artery"]) if s.alive else 0.0
-	b.inner = inside * float(HealingData.FROM_FIGHT["inner"]) if s.alive else 0.0
 	var skills := []
 	for sk in s.skills:
 		skills.append([sk, int(s.skills[sk]), snappedf(s.effective_skill(sk), 0.1)])
@@ -404,6 +386,29 @@ static func from_soldier(s: Soldier) -> BodyProfile:
 	b.notes = {"role": "%s, %s side" % [s.unit_name, s.side_name()], "skills": skills, "gear": gear,
 			"dropped": Array(s.dropped)}
 	return b
+
+
+## How a fight left them: blood, pain, alive or not, and the bleeding that
+## goes on after it (per hour): small cuts clot, an open artery or a stump
+## needs care, a wounded organ bleeds inside (see data/healing_data.gd).
+func take_fight_state(s: Soldier) -> void:
+	blood = clampf(s.blood / s.max_blood, 0.0, 1.0)
+	pain = s.pain
+	alive = s.alive
+	cause_of_death = s.cause_of_death
+	var inside := 0.0
+	for e in history:
+		for inj in e["injuries"]:
+			var p: Dictionary = anatomy().part(inj["part"])
+			if float(p["organ_bleed"]) > 0.0 and inj["tissue"] == "organ" and inj["status"] == "fresh":
+				inside += float(p["organ_bleed"]) * float(inj["severity"])
+	inside = minf(inside, s.artery_bleed)
+	var outside := maxf(0.0, s.artery_bleed - inside)
+	var small := 0.0 if outside >= float(HealingData.FROM_FIGHT["big_artery"]) else outside
+	bleeding = s.bleed_rate * float(HealingData.FROM_FIGHT["bleed"]) + small * float(HealingData.FROM_FIGHT["small"]) \
+			if s.alive else 0.0
+	artery = (outside - small) * float(HealingData.FROM_FIGHT["artery"]) if s.alive else 0.0
+	inner = inside * float(HealingData.FROM_FIGHT["inner"]) if s.alive else 0.0
 
 
 func _size_from_build(rng: RandomNumberGenerator) -> void:

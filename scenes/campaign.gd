@@ -148,7 +148,7 @@ func _sync() -> void:
 	placed = []
 	for r in company.placed():
 		placed.append({"type": r["key"], "centre": r["centre"], "seed": r["seed"],
-				"count": r["soldiers"].size(), "reg": int(r["id"])})
+				"count": Company.fighting(r), "reg": int(r["id"])})
 	gold_left = company.gold
 
 
@@ -267,6 +267,8 @@ func _show_result() -> void:
 		t += _report_text(last_report)
 	else:
 		t += "[color=#8a8072]Nothing is lost: you fight this battle again with your company as it was.[/color]\n"
+		if company.difficulty == "medium":
+			t += "[color=#8a8072](On Medium a lost battle brings no gold. Stuck? Easy, on the battle list, pays this battle's gold.)[/color]\n"
 	t += "[/center]"
 	result_label.text = t
 	next_button.visible = (won or replay) and not company.finished()
@@ -276,17 +278,41 @@ func _show_result() -> void:
 		_log("[color=#e0a44a]You have won the whole campaign![/color]")
 
 
+static func _cap_first(text: String) -> String:
+	return text.substr(0, 1).to_upper() + text.substr(1) if text != "" else text
+
+
 ## What a won battle did to the company, for the result screen.
 func _report_text(r: Dictionary) -> String:
 	if r.is_empty():
 		return ""
-	var t := "[color=#e0a44a]Your company:[/color] %d go on" % r["survivors"]
+	var t := ""
+	if int(r.get("gold", 0)) > 0:
+		t += "[color=#e0a44a]Loot: %d gold.[/color]\n" % r["gold"]
+	t += "[color=#e0a44a]Your company:[/color] %d go on" % r["survivors"]
 	if r["healed"] > 0:
-		t += " (%d wounded, they heal before the next battle)" % r["healed"]
+		t += " (%d were wounded; after %d days in camp" % [r["healed"], int(SmithyData.BREAK_DAYS)]
+		if int(r.get("sitting_out", 0)) > 0:
+			t += " %d still heal and sit out the next battle)" % r["sitting_out"]
+		else:
+			t += " all can fight again)"
 	t += ", %d fell" % r["dead"]
+	if int(r.get("died_of_wounds", 0)) > 0:
+		t += " (%d of them died of their wounds after the battle)" % r["died_of_wounds"]
 	if r["home"] > 0:
 		t += ", %d too badly hurt to fight go home" % r["home"]
 	t += ".\n"
+	var rest: Array[String] = []
+	if int(r.get("back", 0)) > 0:
+		rest.append("%d who sat this battle out have healed and fight again" % r["back"])
+	if int(r.get("stayed", 0)) - int(r.get("back", 0)) > 0:
+		rest.append("%d in the reserve or still healing wait" % (int(r["stayed"]) - int(r.get("back", 0))))
+	if int(r.get("rest_died", 0)) > 0:
+		rest.append("%d died of their wounds in camp" % r["rest_died"])
+	if int(r.get("rest_home", 0)) > 0:
+		rest.append("%d won't fight again and go home" % r["rest_home"])
+	if not rest.is_empty():
+		t += "[color=#8a8072]%s.[/color]\n" % _cap_first("; ".join(rest))
 	var bits: Array[String] = []
 	if r["to_stores"] > 0:
 		bits.append("%d pieces of gear of the fallen go to the stores" % r["to_stores"])
@@ -445,7 +471,7 @@ func place_regiment(id: int, c: Vector2) -> bool:
 		return false
 	r["centre"] = null
 	_sync()
-	if not Campaign.fits(r["key"], c, placed, -1, r["soldiers"].size()):
+	if not Campaign.fits(r["key"], c, placed, -1, Company.fighting(r)):
 		return false
 	r["centre"] = c
 	_sync()
@@ -479,7 +505,7 @@ func line_up_all() -> void:
 	held = null
 	var entries: Array = []
 	for r in company.regiments:
-		entries.append({"type": r["key"], "count": r["soldiers"].size(), "id": int(r["id"])})
+		entries.append({"type": r["key"], "count": Company.fighting(r), "id": int(r["id"])})
 	var ok: Array = []
 	for o in Campaign.line_up(entries):
 		var r := company.regiment(int(o["id"]))
@@ -502,7 +528,7 @@ func reinforce(id: int) -> void:
 		var c: Vector2 = r["centre"]
 		r["centre"] = null
 		_sync()
-		if Campaign.fits(r["key"], c, placed, -1, r["soldiers"].size()):
+		if Campaign.fits(r["key"], c, placed, -1, Company.fighting(r)):
 			r["centre"] = c
 	_sync()
 	_build_preview()
@@ -605,7 +631,7 @@ func _update_ghost() -> void:
 	var n := -1
 	var ok := false
 	if int(held["reg"]) >= 0:
-		n = company.regiment(int(held["reg"]))["soldiers"].size()
+		n = Company.fighting(company.regiment(int(held["reg"])))
 		ok = Campaign.fits(t, g, placed, -1, n)
 	else:
 		ok = Campaign.fits(t, g, placed) and int(Campaign.unit(t)["cost"]) <= gold_left
@@ -703,7 +729,9 @@ func _load_company() -> void:
 func reset_progress() -> void:
 	unlocked = 1
 	medals = {}
+	var d := company.difficulty if company != null else SmithyData.DEFAULT_DIFFICULTY
 	company = Company.fresh(0)
+	company.difficulty = d
 	Company.current = company
 	_save_plan()
 	_save_progress()
@@ -908,7 +936,7 @@ func _fill_company() -> void:
 		var b := Button.new()
 		var where := "new" if r.get("new", false) else ("on the field" if r["centre"] != null else "reserve")
 		b.text = "%s: %s" % [company.name_of(r), company.summary(r)]
-		b.tooltip_text = "%s (%s). Click to place or move it." % [company.name_of(r), where]
+		b.tooltip_text = "%s (%s). Click to place or move it." % [b.text, where]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.clip_text = true
 		b.focus_mode = Control.FOCUS_NONE
@@ -955,10 +983,22 @@ func _fill_levels() -> void:
 		c.queue_free()
 	_label(levels_box, "Campaign", GOLD, 26)
 	var sub := Label.new()
-	sub.text = "Eight battles, one after another, fought by one company. Each battle pays its gold: buy regiments,\nplace them and watch. Those who survive go on to the next battle with their wounds and their gear,\nand between battles the smithy mends it. Keep more soldiers standing for a better medal."
+	sub.text = "Eight battles, one after another, fought by one company: buy regiments, place them and watch.\nThose who survive go on to the next battle with their wounds and their gear, and between battles\nthe smithy mends it. Keep more soldiers standing for a better medal."
 	sub.add_theme_color_override("font_color", TEXT)
 	sub.add_theme_font_size_override("font_size", 13)
 	levels_box.add_child(sub)
+	# How gold comes in.
+	var drow := HBoxContainer.new()
+	drow.add_theme_constant_override("separation", 6)
+	levels_box.add_child(drow)
+	_label(drow, "Difficulty:", TEXT, 14)
+	for d in SmithyData.DIFFICULTY_ORDER:
+		var db := _button(drow, SmithyData.DIFFICULTIES[d]["name"], set_difficulty.bind(d))
+		db.modulate = GOLD if company.difficulty == d else Color.WHITE
+		db.tooltip_text = SmithyData.DIFFICULTIES[d]["text"]
+	var dl := _label(drow, SmithyData.DIFFICULTIES[company.difficulty]["text"], DIM, 12)
+	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dl.custom_minimum_size = Vector2(440, 0)
 	for n in Campaign.LEVELS.size():
 		var lv: Dictionary = Campaign.LEVELS[n]
 		var row := HBoxContainer.new()
@@ -989,7 +1029,11 @@ func _fill_levels() -> void:
 			m_text = "[color=%s]%s medal[/color]" % [MEDAL_COLOURS[medal], MEDAL_NAMES[medal]] if medal > 0 else "won"
 		elif n == company.level:
 			m_text = "[color=#e0a44a]your company's next battle[/color]"
-		info.text = "%d enemies, pays %d gold.  %s" % [enemies, lv["gold"], m_text]
+		var money := "pays %d gold" % lv["gold"]
+		if company.difficulty == "medium":
+			money = ("start with %d gold, a win brings %d" % [lv["gold"], Company.loot_for(n)]) if n == 0 \
+					else "a win brings %d gold" % Company.loot_for(n)
+		info.text = "%d enemies, %s.  %s" % [enemies, money, m_text]
 		row.add_child(info)
 	if company.finished():
 		_label(levels_box, "You have won the whole campaign. Start over for a new company.", GOLD, 15)
@@ -1009,6 +1053,15 @@ func _fill_levels() -> void:
 			again.text = "Click again to forget your company and medals"
 		else:
 			reset_progress())
+
+
+## Easy: every battle pays its gold; medium: gold only from loot. Switching
+## to easy pays the battle you are on at once (if it hasn't been paid).
+func set_difficulty(d: String) -> void:
+	company.set_difficulty(d)
+	_save_plan()
+	_fill_levels()
+	_update_shop()
 
 
 func _company_soldiers() -> int:
@@ -1044,7 +1097,12 @@ func _update_shop() -> void:
 		return
 	var lv: Dictionary = Campaign.LEVELS[level]
 	gold_left = company.gold
-	gold_label.text = "Gold: %d   (this battle paid %d)" % [gold_left, lv["gold"]]
+	if company.difficulty == "easy":
+		gold_label.text = "Gold: %d   (this battle paid %d)" % [gold_left, lv["gold"]]
+	else:
+		gold_label.text = "Gold: %d   (a win brings %d)" % [gold_left, Company.loot_for(level)]
+	gold_label.tooltip_text = SmithyData.DIFFICULTIES[company.difficulty]["name"] + ": " + SmithyData.DIFFICULTIES[company.difficulty]["text"]
+	gold_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	res_label.text = "Metal: %s.\nSmiths: %d of %d hours left before this battle." % [
 			company.metal_text(), int(round(company.hours_left())), int(round(company.hours_total()))]
 	for t in shop_buttons:

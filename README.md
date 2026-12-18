@@ -1,4 +1,4 @@
-# Game3D Step 8 (0.8)
+# Game3D Step 9 (0.9)
 
 A small autobattler with Quake-style graphics. You get gold, buy regiments of
 soldiers, place them on your side of a field and press **Fight**. Then you
@@ -182,10 +182,21 @@ one after another: only its next battle can be fought, and the ones it has
 won show their medal: **bronze** for a win, **silver** if more than 35% of
 your soldiers were still standing at the end, **gold** for more than 60%.
 
-Each battle pays its gold before you plan it. The soldiers who survive a won
-battle go on to the next one with their wounds healed (a lost hand stays
-lost) and their gear as the battle left it; the gear of the fallen goes to
-the stores. Between battles the **smithy** mends and sharpens it (see below
+How you get gold depends on the **difficulty**, picked at the top of the
+battle list (you can change it at any time):
+
+| Difficulty | Gold |
+|---|---|
+| **Easy** | Every battle pays its gold before you plan it. What you don't spend, and your survivors, are extra. |
+| **Medium** (a new campaign starts here) | Gold only from loot: you start with the first battle's gold, then only a won battle brings gold (the list shows how much). A lost battle brings nothing. Stuck? Switch to Easy and the battle you are on pays its gold at once. |
+
+The soldiers who survive a won
+battle spend three weeks in camp, where their wounds heal the way they do on
+the character sheet: most mend, a few die of them, some keep something for
+good (a badly set bone, a stiff joint, a scar), lost hands stay lost, and
+those not yet fit sit out the next battle ("20 of 20 (3 healing)" in the
+shop). They go on with their gear as the battle left it; the gear of the
+fallen goes to the stores. Between battles the **smithy** mends and sharpens it (see below
 and `docs/CAMPAIGN_COMPANY.md`). Lose a battle and nothing is lost: you try
 it again with the company as it was.
 
@@ -521,6 +532,8 @@ section 9 about armies).
 | Want to change | Where |
 |---|---|
 | Unit prices, regiment sizes, the campaign battles, their gold and enemy armies | `data/campaign.gd` (then run `tests/campaign_check.gd` to see if every battle can still be won) |
+| What each battle's win brings on Medium (its `loot`) | `data/campaign.gd` (then run `tests/campaign_run.gd -- 4 medium dice=0`, `dice=1`... to see if a simple player still wins) |
+| The difficulties (their names and texts, which one a new campaign gets) | `DIFFICULTIES` and `DEFAULT_DIFFICULTY` in `data/smithy_data.gd` |
 | Medal limits, what the campaign screens say | `scenes/campaign.gd` |
 | The company and the smithy: metal prices, the market, loot, smith hours, job hours, making times, smiths' skill, who goes home after a battle | `data/smithy_data.gd` (see `docs/CAMPAIGN_COMPANY.md`; then run `tests/campaign_run.gd`) |
 | The smithy screen | `scenes/smithy.gd` |

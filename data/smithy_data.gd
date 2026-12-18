@@ -10,10 +10,24 @@ extends RefCounted
 ## Mending, sharpening, new straps and hilts, and making new gear take smith
 ## hours; mending and making metal gear also take metal.
 
-## Gold you are paid before each battle (the battle's "gold" in data/campaign.gd)
-## comes in full; survivors, the stores and gold you didn't spend are extra.
-## (Dominika chose this on 2026-12-15. "full" is the only mode there is.)
-const PAY_MODE := "full"
+## How gold comes in, chosen on the campaign's battle list (the company keeps
+## it, and it can be changed at any time):
+##   easy    each battle pays its "gold" (data/campaign.gd) before you plan
+##           it, in full; survivors, the stores and gold you didn't spend are
+##           extra (Dominika's first choice, 2026-12-15)
+##   medium  gold only from loot: the first battle's "gold" to start with,
+##           then only a won battle brings gold, its "loot" (data/campaign.gd);
+##           a lost battle brings nothing (Dominika's second option, 2026-12-18)
+## Switching to easy pays the battle you are planning at once, so a company
+## stuck on a battle it can't win can always get going again.
+const DIFFICULTIES := {
+	"easy": {"name": "Easy", "text": "Every battle pays its gold before you plan it. Survivors and what you didn't spend are extra."},
+	"medium": {"name": "Medium", "text": "Gold only from loot: the first battle's gold to start with, then only won battles bring gold."},
+}
+const DIFFICULTY_ORDER := ["easy", "medium"]
+## A new company's difficulty. (Companies saved before difficulties existed
+## carry on as "easy", the way they were played.)
+const DEFAULT_DIFFICULTY := "medium"
 
 # ------------------------------------------------------------------ metal
 
@@ -87,15 +101,23 @@ const DEFAULT_MAKE_HOURS := 3.0
 
 # ------------------------------------------------------------------ soldiers
 
-## Survivors heal between battles, except tissues that don't grow back:
-## these tissues stay as they are if they are below PERMANENT_BELOW.
-const PERMANENT_TISSUES := ["eye", "ear", "nerve", "cord", "brain"]
-const PERMANENT_BELOW := 0.15
-## A healed cut deeper than this (condition lost) leaves a scar.
-const SCAR_FROM := 0.3
-## A survivor who can't do these any more after healing goes home (his gear
-## stays in the stores): fight with a one-handed weapon in his good hand,
-## walk (a lost foot leaves about 0.47 of it), and see.
+## Between two battles the wounded heal for BREAK_DAYS days, the way the
+## character sheet's time buttons heal them (body/healing.gd, numbers in
+## data/healing_data.gd): with the camp's care (the company's barber-surgeon:
+## "basic" = bandages and splints) while doing CAMP_ACTIVITY ("light" camp
+## duties). Some still die of their wounds, some keep something for good (a
+## scar, a badly set bone, a stiff joint).
+const BREAK_DAYS := 21.0
+const CAMP_CARE := "basic"
+const CAMP_ACTIVITY := "light"
+## After the break, a survivor who can't do these goes home (his gear stays
+## in the stores) if he never will again, or sits out the next battle and
+## heals on if he will once healed: fight with a one-handed weapon in his
+## good hand, walk (a lost foot leaves about 0.47 of it), and see.
 ## Clothes (shirts, tunics, trousers...) of the fallen are buried with them;
 ## everything the smithy can make or mend goes to the stores.
 const HOME_IF_BELOW := {"weapon_one": 0.05, "walk": 0.5, "sight": 0.1}
+## A survivor still below these after the break, who will be above them once
+## healed, sits out the next battle and heals on (one who never will fights
+## as he is, if he is above HOME_IF_BELOW).
+const READY_IF := {"weapon_one": 0.6, "walk": 0.75, "sight": 0.5}

@@ -39,17 +39,24 @@ const UNITS := {
 
 ## The battles, in order. enemy = regiments [unit type, x, z] (z < 0: the far
 ## side). Each regiment has the size from UNITS.
+## gold: what the battle pays before you plan it on the easy difficulty (and
+##       what a new company starts with on medium: the first battle's gold);
+## loot: the gold a won battle brings on medium (gold only from loot). Chosen
+##       with tests/campaign_run.gd -- 4 medium dice=0 ... dice=11: a simple
+##       player wins 11 campaigns of 12 (docs/CAMPAIGN_COMPANY.md, section 2).
 const LEVELS := [
 	{
 		"name": "A village quarrel",
 		"text": "Angry farmers block the road: two regiments of levies. Buy a few regiments, put them on your side of the field and press Fight.",
 		"gold": 210,
+		"loot": 320,
 		"enemy": [["levy", -6.0, -24.0], ["levy", 6.0, -24.0]],
 	},
 	{
 		"name": "The spear wall",
 		"text": "Spearmen strike first with their long reach. Levies wait behind them.",
 		"gold": 410,
+		"loot": 310,
 		"enemy": [["spearman", -10.0, -24.0], ["spearman", 0.0, -24.0], ["spearman", 10.0, -24.0],
 				["levy", 0.0, -33.0]],
 	},
@@ -57,6 +64,7 @@ const LEVELS := [
 		"name": "Hired blades",
 		"text": "Swordsmen hold the middle; quick cutthroats wait on the flanks.",
 		"gold": 440,
+		"loot": 260,
 		"enemy": [["swordsman", -10.0, -24.0], ["swordsman", 0.0, -24.0], ["swordsman", 10.0, -24.0],
 				["cutthroat", -21.0, -24.0], ["cutthroat", 21.0, -24.0]],
 	},
@@ -64,6 +72,7 @@ const LEVELS := [
 		"name": "Raiders from the north",
 		"text": "Axemen in a line and berserkers on both wings. Expect to lose some arms.",
 		"gold": 460,
+		"loot": 300,
 		"enemy": [["axeman", -15.0, -24.0], ["axeman", -5.0, -24.0], ["axeman", 5.0, -24.0],
 				["axeman", 15.0, -24.0], ["berserker", -25.0, -26.0], ["berserker", 25.0, -26.0]],
 	},
@@ -71,6 +80,7 @@ const LEVELS := [
 		"name": "The baron's men",
 		"text": "Two regiments of knights in the centre, spearmen beside them, levies in reserve.",
 		"gold": 500,
+		"loot": 550,
 		"enemy": [["knight", -4.0, -24.0], ["knight", 4.0, -24.0], ["spearman", -14.0, -24.0],
 				["spearman", 14.0, -24.0], ["levy", -7.0, -34.0], ["levy", 7.0, -34.0]],
 	},
@@ -78,6 +88,7 @@ const LEVELS := [
 		"name": "Iron and oak",
 		"text": "A proper army: a long line of swordsmen and macemen, knights in the middle, spears and levies behind.",
 		"gold": 820,
+		"loot": 420,
 		"enemy": [["maceman", -25.0, -24.0], ["swordsman", -15.0, -24.0], ["swordsman", -5.0, -24.0],
 				["knight", 4.0, -24.0], ["swordsman", 12.0, -24.0], ["maceman", 22.0, -24.0],
 				["spearman", -10.0, -34.0], ["spearman", 10.0, -34.0], ["levy", -24.0, -35.0],
@@ -87,6 +98,7 @@ const LEVELS := [
 		"name": "The holy order",
 		"text": "Eighty knights in shining steel. Find something that can get through their armour.",
 		"gold": 680,
+		"loot": 1500,
 		"enemy": [["knight", -18.0, -24.0], ["knight", -10.0, -24.0], ["knight", -2.0, -24.0],
 				["knight", 6.0, -24.0], ["knight", 14.0, -24.0], ["knight", -10.0, -31.0],
 				["knight", -2.0, -31.0], ["knight", 6.0, -31.0]],
@@ -95,6 +107,7 @@ const LEVELS := [
 		"name": "The king's host",
 		"text": "The whole royal army, almost six hundred strong. This is the big one.",
 		"gold": 2030,
+		"loot": 1500,
 		"enemy": [
 			["levy", -38.0, -24.0], ["spearman", -27.0, -24.0], ["swordsman", -18.0, -24.0],
 			["swordsman", -9.0, -24.0], ["knight", -1.0, -24.0], ["knight", 6.0, -24.0],

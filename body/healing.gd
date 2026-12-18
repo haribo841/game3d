@@ -45,12 +45,26 @@ static func advance(b: BodyProfile, days: float, chance := true, step_hours := S
 	take_in(b, notes)
 	var end := b.day + days
 	while b.day < end - 0.0001 and b.alive:
+		if _settled(b):
+			# Nothing left to heal: the rest of the time just passes.
+			b.blood = 1.0
+			b.pain = b.chronic_pain
+			b.fever = 0.0
+			b.fatigue = clampf(b.fatigue + float(HealingData.FATIGUE[maxi(0, HealingData.ACTIVITY.find(b.activity))])
+					* (end - b.day), 0.0, 1.0)
+			b.day = end
+			break
 		var hours := step_hours
 		if b.bleeding + b.artery + b.inner > 0.0005:
 			hours = 1.0          # bleeding: hour by hour
 		hours = minf(hours, (end - b.day) * 24.0)
 		_step(b, hours / 24.0, chance, notes)
 	return notes
+
+
+## Nothing healing, bleeding or missing (blood): time changes nothing.
+static func _settled(b: BodyProfile) -> bool:
+	return b.healing.is_empty() and b.bleeding + b.artery + b.inner <= 0.0 and b.blood >= 0.999 and b.fever <= 0.0
 
 
 ## Makes healing states for injuries that don't have one yet.
@@ -182,6 +196,8 @@ static func swelling(st: Dictionary, day: float) -> float:
 static func target_of(b: BodyProfile, st: Dictionary) -> float:
 	var td: Dictionary = HealingData.TISSUES.get(st["tissue"], HealingData.TISSUES["muscle"])
 	var start := float(st["start"])
+	if start < HealingData.DESTROYED_BELOW and st["tissue"] in HealingData.NO_REGROW:
+		return start
 	var cap := float(st.get("cap", 1.0))
 	var damage := maxf(0.0, cap - start)
 	var row: Array = td["regain"][1 if damage >= float(td["severe"]) else 0]

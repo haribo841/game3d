@@ -20,6 +20,7 @@ func _initialize() -> void:
 	Company.saving = false
 	_records()
 	_pay_and_regiments()
+	_difficulty()
 	_healing()
 	_after_battle()
 	_mending()
@@ -115,41 +116,118 @@ func _pay_and_regiments() -> void:
 	check(c.reinforce(r) == 0, "a full regiment needs nobody")
 
 
+# ------------------------------------------------------------------ difficulty
+
+func _difficulty() -> void:
+	check(Company.fresh(0).difficulty == SmithyData.DEFAULT_DIFFICULTY and SmithyData.DEFAULT_DIFFICULTY == "medium",
+			"a new company plays on medium")
+	var all_loot := true
+	for n in Campaign.LEVELS.size():
+		if Company.loot_for(n) <= 0:
+			all_loot = false
+	check(all_loot, "every battle has its loot")
+	# Medium: the first battle's gold to start with, then only loot.
+	var m := Company.fresh(0)
+	m.begin_break()
+	var g0 := int(Campaign.LEVELS[0]["gold"])
+	check(m.gold == g0, "medium: a new company starts with the first battle's gold")
+	m.gold = 5
+	var rep := m.after_battle([], [])
+	check(rep["gold"] == Company.loot_for(0) and m.gold == 5 + Company.loot_for(0), "medium: a won battle brings its loot (%d)" % rep["gold"])
+	m.begin_break()
+	check(m.level == 1 and m.gold == 5 + Company.loot_for(0), "medium: the next battle pays nothing before it")
+	m.set_difficulty("easy")
+	check(m.gold == 5 + Company.loot_for(0) + int(Campaign.LEVELS[1]["gold"]), "switching to easy pays the battle you are on")
+	m.set_difficulty("medium")
+	m.set_difficulty("easy")
+	check(m.gold == 5 + Company.loot_for(0) + int(Campaign.LEVELS[1]["gold"]), "...once")
+	m.set_difficulty("hard")
+	check(m.difficulty == "easy", "an unknown difficulty is ignored")
+	# Easy: every battle pays before it, a win brings no gold.
+	var e := Company.fresh(0)
+	e.set_difficulty("easy")
+	e.begin_break()
+	var rep2 := e.after_battle([], [])
+	check(rep2["gold"] == 0 and e.gold == g0, "easy: a win brings no gold")
+	e.begin_break()
+	check(e.gold == g0 + int(Campaign.LEVELS[1]["gold"]), "easy: every battle pays its gold")
+	# A company that starts later (an old campaign) gets that battle's gold on medium too.
+	var late := Company.fresh(2)
+	late.begin_break()
+	check(late.gold == int(Campaign.LEVELS[2]["gold"]), "a company starting at battle 3 gets its gold")
+	# Saved before difficulties: carries on as easy, without a second pay.
+	var old := Company.from_dict({"level": 2, "paid": 2, "gold": 50})
+	old.begin_break()
+	check(old.difficulty == "easy" and old.gold == 50, "an old save carries on as easy, paid already")
+	var back := Company.from_dict(m.to_dict())
+	check(back.difficulty == "easy" and back.pay_in == m.pay_in, "the difficulty is saved")
+
+
 # ------------------------------------------------------------------ healing
 
 func _healing() -> void:
+	# The weeks between battles go the way the character sheet's time buttons go
+	# (body/healing.gd), with the camp's care and light duties.
 	var s := _soldier("swordsman", 21)
 	var b := s.body
+	b.seed_value = 21
 	var a := b.anatomy()
 	var ev := b.begin_event("test", "now")
 	var arm := a.sided("upper_arm", "left")
 	var eye := a.sided("eye", "right")
+	b.injure(arm, "skin", 0.5, "cut", ev, "tissue")
 	b.injure(arm, "muscle", 0.4, "cut", ev, "tissue")
 	b.injure(eye, "eye", 0.0, "stab", ev, "tissue")
 	b.blood = 0.6
-	check(Company.heal(b), "a wounded soldier heals")
-	check(b.condition(arm, "muscle") == 1.0, "muscle grows back")
-	check(b.condition(eye, "eye") < SmithyData.PERMANENT_BELOW, "a destroyed eye doesn't")
-	check(b.blood == 1.0 and b.pain == 0.0, "blood comes back, pain goes")
+	check(Company.heal(b), "a wounded soldier heals between battles")
+	check(b.day == SmithyData.BREAK_DAYS and b.care == SmithyData.CAMP_CARE, "...for %d days, with the camp's care" % int(SmithyData.BREAK_DAYS))
+	var m21 := b.condition(arm, "muscle")
+	check(m21 > 0.8 and m21 < 1.0, "a cut muscle is mostly mended after three weeks (%d%%)" % roundi(100 * m21))
+	check(b.condition(eye, "eye") < 0.3, "a destroyed eye doesn't come back")
+	check(b.blood > 0.9, "blood comes back (%d%%)" % roundi(100 * b.blood))
 	check(not b.scars.is_empty(), "a deep cut leaves a scar")
-	check(Company.fit(b), "one eye less: still fit to fight")
+	check(Company.fit(b) and Company.next_battle(b) == "fight", "one eye less: still fit to fight")
+	Company.heal(b, 30.0)
+	check(b.condition(arm, "muscle") > 0.99, "...and the muscle is whole by the battle after")
 	var t := _soldier("swordsman", 22)
 	var ev2 := t.body.begin_event("test", "now")
 	for side in ["left", "right"]:
 		t.body.lose_part(t.body.anatomy().sided("hand", side), ev2)
 	Company.heal(t.body)
-	check(not Company.fit(t.body), "no hands: goes home")
+	check(not Company.fit(t.body) and Company.next_battle(t.body) == "home", "no hands: goes home")
 	var w := _soldier("swordsman", 23)
 	var ev3 := w.body.begin_event("test", "now")
 	w.body.lose_part(w.body.anatomy().sided("foot", "left"), ev3)
 	Company.heal(w.body)
-	check(not Company.fit(w.body), "a lost foot: goes home")
+	check(Company.next_battle(w.body) == "home", "a lost foot: goes home")
 	var e := _soldier("swordsman", 24)
 	var ev4 := e.body.begin_event("test", "now")
 	for side in ["left", "right"]:
 		e.body.injure(e.body.anatomy().sided("eye", side), "eye", 0.0, "stab", ev4, "tissue")
 	Company.heal(e.body)
-	check(not Company.fit(e.body), "blind: goes home")
+	check(Company.next_battle(e.body) == "home", "blind: goes home")
+	# A broken shin isn't mended in three weeks: he sits a battle out.
+	var k := _soldier("swordsman", 25)
+	var ev5 := k.body.begin_event("test", "now")
+	k.body.injure(k.body.anatomy().sided("shin", "right"), "bone", 0.15, "broken bone", ev5, "tissue")
+	Company.heal(k.body)
+	check(Company.next_battle(k.body) == "rest", "a broken shin after three weeks: sits the next battle out")
+	Company.heal(k.body)
+	Company.heal(k.body)
+	check(Company.next_battle(k.body) == "fight", "...and fights again after two more breaks")
+	# Bleeding after the battle: the camp's barber ties off a stump; a man
+	# already nearly bled white doesn't make it.
+	for blood in [60.0, 17.0]:
+		var st := _soldier("swordsman", 26)
+		st.body.lose_part(st.body.anatomy().sided("hand", "left"), st.body_event("test"))
+		st.artery_bleed = CombatResolver.STUMP_BLEED
+		st.blood = blood
+		st.body.take_fight_state(st)
+		Company.heal(st.body)
+		if blood > 50.0:
+			check(st.body.alive, "a lost hand: the stump is tied off in camp and he lives")
+		else:
+			check(not st.body.alive, "...unless he had almost no blood left after the battle")
 
 
 # ------------------------------------------------------------------ after a won battle
@@ -219,6 +297,36 @@ func _after_battle() -> void:
 			(o[2] as Soldier).alive = false
 	var rep2 := c.after_battle(m2["owners"], [])
 	check(c.regiment(int(q["id"])).is_empty() and rep2["gone_regiments"].size() == 1, "a regiment lost to the last man is gone")
+	# One with a broken shin sits the next battle out, and fights again later.
+	c.begin_break()
+	UnitFactory._next_id = 1
+	var m3 := c.build(0)
+	var shin: Soldier = m3["owners"][0][2]
+	var shin_name: String = shin.name
+	shin.body.injure(shin.body.anatomy().sided("shin", "left"), "bone", 0.15, "broken bone", shin.body_event("test"), "tissue")
+	shin.body_changed()
+	var rep3 := c.after_battle(m3["owners"], [])
+	var rest_rec := {}
+	for rec in r["soldiers"]:
+		if rec["name"] == shin_name:
+			rest_rec = rec
+	check(rep3["sitting_out"] == 1 and rest_rec.get("healing", false), "a broken shin: he stays in the company but sits out the next battle")
+	check(Company.fighting(r) == r["soldiers"].size() - 1 and c.summary(r).contains("1 healing"),
+			"the regiment fights one short, and the shop says so (%s)" % c.summary(r))
+	c.begin_break()
+	UnitFactory._next_id = 1
+	var m4 := c.build(0)
+	var in_battle := false
+	for o in m4["owners"]:
+		if (o[2] as Soldier).name == shin_name:
+			in_battle = true
+	check(not in_battle, "...he isn't taken into the battle")
+	var rep4 := c.after_battle(m4["owners"], [])
+	check(rep4["stayed"] == 1 and rep4["survivors"] + rep4["stayed"] == r["soldiers"].size(), "...he heals on in camp meanwhile")
+	for i in 3:
+		c.begin_break()
+		rep4 = c.after_battle(c.build(0)["owners"], [])
+	check(not rest_rec.get("healing", false), "...and after a few breaks he is back in the line")
 
 
 # ------------------------------------------------------------------ mending and sharpening
@@ -277,6 +385,16 @@ func _mending() -> void:
 		check(Gear.fallen_off(p) and not Company.usable("armour", p), "a breastplate whose straps snapped can't be worn")
 		var pc := Company.mend_cost("armour", p)
 		check(pc["hours"] >= float(SmithyData.REPLACE_HOURS["strap"]) and pc["gold"] > 0.0, "new straps take hours and gold (%s)" % str(pc))
+	# Small jobs cost what they cost, not a whole gold piece each.
+	c.gold = 10
+	c.small_change = 0.0
+	check(c.can_pay_small(0.3), "a part of a coin is affordable")
+	for k in 10:
+		c.pay_small(0.3)
+	check(c.gold == 7 and c.small_change < 0.01, "ten jobs at 0.3 gold cost 3 gold (%d left, %.2f owed)" % [c.gold, c.small_change])
+	c.gold = 0
+	c.small_change = 0.5
+	check(not c.can_pay_small(0.6), "no gold, no mending")
 	# Practice makes better smiths.
 	var s := {"name": "x", "skill": 2, "xp": 0.0, "hours": 1000.0}
 	c.smiths = [s]
